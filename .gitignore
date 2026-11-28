@@ -1,0 +1,72 @@
+# Project planning docs
+BASE.md
+
+# OS & IDEs
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Environment & Secrets (keep *.example templates tracked)
+.env
+.env.*
+!.env.example
+
+# Logs & Runtime Exports
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+exports/
+
+# Node.js / TypeScript (api-nest/, web/, contract-tests/)
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# NestJS (api-nest/)
+api-nest/dist/
+api-nest/storage/
+
+# Next.js (web/)
+web/.next/
+web/out/
+web/next-env.d.ts
+web/.vercel/
+
+# Laravel / PHP (api-laravel/)
+api-laravel/vendor/
+api-laravel/public/hot
+api-laravel/public/storage
+api-laravel/storage/*.key
+api-laravel/storage/app/*
+!api-laravel/storage/app/.gitignore
+api-laravel/storage/framework/cache/*
+!api-laravel/storage/framework/cache/.gitignore
+api-laravel/storage/framework/sessions/*
+!api-laravel/storage/framework/sessions/.gitignore
+api-laravel/storage/framework/testing/*
+!api-laravel/storage/framework/testing/.gitignore
+api-laravel/storage/framework/views/*
+!api-laravel/storage/framework/views/.gitignore
+api-laravel/storage/logs/*
+!api-laravel/storage/logs/.gitignore
+api-laravel/bootstrap/cache/*.php
+!api-laravel/bootstrap/cache/.gitkeep
+api-laravel/.phpunit.result.cache
+api-laravel/.phpunit.cache/
+api-laravel/Homestead.json
+api-laravel/Homestead.yaml
+api-laravel/auth.json
+
+# Testing & E2E artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
