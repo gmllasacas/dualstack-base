@@ -93,11 +93,24 @@ describe('Core Infrastructure (e2e)', () => {
     expect(isValidUuid(regenerated.headers['x-request-id'])).toBe(true);
   });
 
+  async function loginAsSeedAdmin(instance: NestExpressApplication): Promise<string> {
+    const loginRes = await request(instance.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'admin@example.com',
+        password: 'ChangeMe12345!',
+      })
+      .expect(200);
+    return loginRes.body.data.accessToken as string;
+  }
+
   it('returns 422 VALIDATION_ERROR and 404 NOT_FOUND in CONTRACT.md envelope', async () => {
     app = await bootApp();
+    const token = await loginAsSeedAdmin(app);
 
     const validationRes = await request(app.getHttpServer())
       .get('/api/v1/statuses?entityType=invalid_type')
+      .set('Authorization', `Bearer ${token}`)
       .expect(422);
 
     expect(validationRes.body).toMatchObject({
@@ -151,9 +164,11 @@ describe('Core Infrastructure (e2e)', () => {
 
   it('localizes validation and HTTP error messages when APP_LOCALE=es while keeping error codes invariant', async () => {
     app = await bootApp({ APP_LOCALE: 'es' });
+    const token = await loginAsSeedAdmin(app);
 
     const validationRes = await request(app.getHttpServer())
       .get('/api/v1/statuses?entityType=invalid_type')
+      .set('Authorization', `Bearer ${token}`)
       .expect(422);
 
     expect(validationRes.body).toMatchObject({
@@ -187,16 +202,21 @@ describe('Core Infrastructure (e2e)', () => {
     });
   });
 
-  it('GET /api/v1/statuses returns seeded statuses filtered by entityType and localized via APP_LOCALE', async () => {
+  it('GET /api/v1/statuses requires auth and returns seeded statuses localized via APP_LOCALE', async () => {
     app = await bootApp({ APP_LOCALE: 'en' });
+    await request(app.getHttpServer()).get('/api/v1/statuses').expect(401);
+
+    const tokenEn = await loginAsSeedAdmin(app);
 
     const allRes = await request(app.getHttpServer())
       .get('/api/v1/statuses')
+      .set('Authorization', `Bearer ${tokenEn}`)
       .expect(200);
     expect(allRes.body.data).toHaveLength(9);
 
     const clientEn = await request(app.getHttpServer())
       .get('/api/v1/statuses?entityType=client')
+      .set('Authorization', `Bearer ${tokenEn}`)
       .expect(200);
     expect(clientEn.body.data).toHaveLength(2);
     expect(clientEn.body.data[0]).toMatchObject({
@@ -208,8 +228,10 @@ describe('Core Infrastructure (e2e)', () => {
     await app.close();
 
     app = await bootApp({ APP_LOCALE: 'es' });
+    const tokenEs = await loginAsSeedAdmin(app);
     const clientEs = await request(app.getHttpServer())
       .get('/api/v1/statuses?entityType=client')
+      .set('Authorization', `Bearer ${tokenEs}`)
       .expect(200);
     expect(clientEs.body.data[0]).toMatchObject({
       entityType: 'client',

@@ -9,7 +9,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 
 | Layer | Technology | Version / Constraint | Notes |
 | :--- | :--- | :--- | :--- |
-| **Runtime (Node)** | Node.js / npm | `24.12.0` / `11.6.2` | Active local runtime for `api-nest/`, `web/`, `contract-tests/` |
+| **Runtime (Node)** | Node.js / npm | `24.12.0` / `11.6.2` | Active local runtime for `api-nest/`, `web/`, `common-tests/` |
 | **Runtime (PHP)** | PHP / Composer | `8.4.12` / `2.10.2` | Active local runtime for `api-laravel/` |
 | **Database (Default)** | PostgreSQL | `18.2` (local) / `16-alpine` (Docker) | Portable schema in [CONTRACT.md](CONTRACT.md) |
 | **Database (Alt)** | MySQL | `8.4.3` (local) / `8.4` (Docker) | `utf8mb4` / `utf8mb4_unicode_ci` |
@@ -35,7 +35,9 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
     ├── api-nest/          # NestJS (official skeleton)
     ├── api-laravel/       # Laravel (official skeleton)
     ├── web/               # Next.js (official skeleton)
-    ├── contract-tests/    # Shared REST contract parity test suite
+    ├── common-tests/      # Shared API testing assets
+    │   ├── collection/    # Shared OpenCollection YAML API collection (updated every phase)
+    │   └── contract/      # Shared REST contract parity test suite
     ├── docker-compose.yml # Optional local Postgres / MySQL / Redis
     ├── .env.example       # Shared environment contract template
     ├── BASE.md
@@ -100,12 +102,12 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - Upsert initial admin user (`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` hashed with `bcrypt` cost `10`–`12`, UUID v7, `user` `active` `status_id`) assigned `super_admin`.
 
 ### 1.3 Auth & Session Module (`src/modules/auth/`)
-- [ ] `JwtStrategy` pinning `algorithms: ['HS256']`, verifying `iss`/`aud`, checking `deleted_at IS NULL`, active status, and `payload.tv === user.token_version`, and throwing `401 TOKEN_EXPIRED` vs `401 UNAUTHORIZED`.
-- [ ] Refresh token repository/service + `CsrfOriginGuard` (`Origin`/`Referer` allowlist + `X-Requested-With: fetch` on `/refresh` & `/logout`):
+- [x] `JwtStrategy` pinning `algorithms: ['HS256']`, verifying `iss`/`aud`, checking `deleted_at IS NULL`, active status, and `payload.tv === user.token_version`, and throwing `401 TOKEN_EXPIRED` vs `401 UNAUTHORIZED`.
+- [x] Refresh token repository/service + `CsrfOriginGuard` (`Origin`/`Referer` allowlist + `X-Requested-With: fetch` on `/refresh` & `/logout`):
   - Generate opaque random token, store SHA-256 `token_hash` with `family_id` (UUID v7).
   - Set `HttpOnly` cookie (`Path=/api/v1/auth`, `Secure`, `SameSite`).
   - Implement rotation (`revoked_at`, `replaced_by_id`) and reuse detection (revoke entire `family_id`, clear cookie, record `AUTH_TOKEN_REUSE_DETECTED` in `audit_logs`).
-- [ ] Endpoints:
+- [x] Endpoints:
   - `POST /api/v1/auth/login` (throttled, dummy `bcrypt` on missing user, logs `AUTH_LOGIN_SUCCESS` / `AUTH_LOGIN_FAILED`)
   - `POST /api/v1/auth/refresh` (throttled + CSRF guard)
   - `POST /api/v1/auth/logout` (CSRF guard, increments `token_version`, logs `AUTH_LOGOUT`, clears cookie)
@@ -129,6 +131,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `DELETE /api/v1/users/:id` (`users:delete`):
     - Reject self-deletion (`409 CONFLICT`).
     - Set `deleted_at = NOW()`, overwrite `email` to `<original_email>.delete.<epoch_ms>`, revoke all `refresh_tokens`, increment `token_version`, and record `USER_DELETED` with original email preserved in `changes.before.email`.
+- [ ] Update `common-tests/collection/` (`Roles & Permissions/` and `Users/` endpoints).
 
 ### 1.5 Clients Module (`src/modules/clients/` — Reference CRUD Blueprint)
 - [ ] Create clean, self-contained module structure (`clients.module.ts`, `clients.controller.ts`, `clients.service.ts`, `entities/client.entity.ts`, `dto/`) intended as the copy-paste template for future domain modules.
@@ -137,6 +140,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `GET /api/v1/clients/:id` (`404` if soft-deleted), `POST /api/v1/clients` (`409 CONFLICT` on duplicate email), `PATCH /api/v1/clients/:id`
   - `DELETE /api/v1/clients/:id`: soft-delete (`deleted_at = NOW()`) and overwrite `email` to `<original_email>.delete.<epoch_ms>` to liberate the email.
   - Wire `CLIENT_CREATED`, `CLIENT_UPDATED` (`before`/`after` diff), and `CLIENT_DELETED` (preserving original email in `changes.before.email`) into `audit_logs` once AuditService is added in Step 1.6 (or via shared Audit helper).
+- [ ] Update `common-tests/collection/` (`Clients/` endpoints).
 
 ### 1.6 Audit Module (`src/modules/audit/`)
 - [ ] `AuditService.record(...)`:
@@ -146,6 +150,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [ ] Endpoints:
   - `GET /api/v1/audit-logs` (`audit:read`, filters: `actorId`, `action`, `resourceType`, `resourceId`, `from`, `to`)
   - `GET /api/v1/audit-logs/:id` (`audit:read`)
+- [ ] Update `common-tests/collection/` (`Audit/` endpoints).
 
 ### 1.7 Reports & Exports Module (`src/modules/reports/`)
 - [ ] `GET /api/v1/reports/summary` (`reports:read`): enforce `REPORT_MAX_DAYS`, return aggregated counts for active/inactive/suspended users and audit counts grouped by action & day within `[from, to]`.
@@ -157,6 +162,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - Transition `status_id` (`processing` -> `completed` / `failed`), stream/chunk up to `REPORT_MAX_ROWS`, neutralize CSV/XLSX formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`), escape PDF templates, write to private `STORAGE_EXPORT_PATH`, update `file_path`, `file_name`, `completed_at` (or `error_message`).
 - [ ] `GET /api/v1/reports/exports/:id/download` (`reports:export`):
   - Verify `requested_by === currentUser.id`, `status === 'completed'` (else `409 CONFLICT`), and canonical path containment inside `STORAGE_EXPORT_PATH`; stream file with attachment headers; log `REPORT_EXPORT_DOWNLOADED`.
+- [ ] Update `common-tests/collection/` (`Reports/` endpoints).
 
 ### 1.8 NestJS Verification
 - [ ] Unit tests for auth rotation/reuse detection, `token_version` invalidation, CSRF guard, email liberation (`users` & `clients`), `statuses` validation, RBAC subset/escalation checks, CSV formula sanitization, and audit redaction (in-memory, no DB dependency).
@@ -203,7 +209,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `AuditService` recursive sensitive-field redaction and invalid `X-Request-Id` handling
   - `GenerateReportExportJob` execution under both `redis` and `database`/`sync` queue modes, export ownership IDOR check, and CSV formula sanitization
 
-### 2.5 Shared Contract Parity Test Suite (`contract-tests/`)
+### 2.5 Shared Contract Parity Test Suite (`common-tests/contract/`)
 - [ ] Create a framework-agnostic REST test runner (e.g., Vitest + `fetch` or Playwright API request runner) parameterized by `API_BASE_URL` and cookie jar support.
 - [ ] Verify identical behavior against **both** `http://localhost:<nest_port>` and `http://localhost:<laravel_port>`:
   - Envelope shapes (`data`, `meta.requestId`, pagination `meta`) and `X-Request-Id` validation/regeneration
@@ -271,6 +277,6 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - Add GitHub Actions CI running only **1 database** and **1 backend** per job instance (no concurrent DBs or backends in the same run):
     - Supply-chain checks: committed lockfiles (`package-lock.json`/`pnpm-lock.yaml`, `composer.lock`), pinned GitHub Action SHAs, `npm audit --audit-level=high`, and `composer audit`.
     - Lint, typecheck, and unit tests for `api-nest/`, `api-laravel/`, and `web/`.
-    - Selectable/matrix verification jobs where each job boots **one** DB service (`postgres` or `mysql`) + Redis (for `nest`), runs migrations + seeders, executes `contract-tests/` and Playwright E2E against the **single active backend** (`api-nest/` or `api-laravel/`).
+    - Selectable/matrix verification jobs where each job boots **one** DB service (`postgres` or `mysql`) + Redis (for `nest`), runs migrations + seeders, executes `common-tests/contract/` and Playwright E2E against the **single active backend** (`api-nest/` or `api-laravel/`).
 - [ ] **4.4 Template Documentation (`README.md`)**
   - Document local setup for both backends, `.env` tables, database switching (`postgres` / `mysql`), VPS (NestJS or Laravel + Redis) vs shared hosting (Laravel + DB queue/sync) deployment guides, and checklist for cloning the base into a new project.

@@ -7,6 +7,9 @@ import { LoggerModule } from 'nestjs-pino';
 import { I18nModule } from './common/i18n/i18n.module.js';
 import { type AppEnv, validateEnv } from './config/env.validation.js';
 import { buildPinoHttpOptions } from './config/logger.config.js';
+import { AuditModule } from './modules/audit/audit.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { StatusesModule } from './modules/statuses/statuses.module.js';
 
@@ -57,6 +60,8 @@ import { StatusesModule } from './modules/statuses/statuses.module.js';
         };
       },
     }),
+    AuditModule,
+    AuthModule,
     HealthModule,
     StatusesModule,
   ],
@@ -64,6 +69,10 @@ import { StatusesModule } from './modules/statuses/statuses.module.js';
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
     },
   ],
 })

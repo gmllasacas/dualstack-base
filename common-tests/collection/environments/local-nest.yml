@@ -1,0 +1,21 @@
+name: local-nest
+variables:
+  - name: rootUrl
+    value: http://localhost:3001
+    type: string
+  - name: baseUrl
+    value: http://localhost:3001/api/v1
+    type: string
+  - name: origin
+    value: http://localhost:3000
+    type: string
+  - name: adminEmail
+    value: admin@example.com
+    type: string
+  - name: adminPassword
+    value: ChangeMe12345!
+    type: string
+  - name: accessToken
+    value: ""
+    type: string
+    secret: true

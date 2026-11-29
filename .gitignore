@@ -23,7 +23,7 @@ yarn-error.log*
 pnpm-debug.log*
 exports/
 
-# Node.js / TypeScript (api-nest/, web/, contract-tests/)
+# Node.js / TypeScript (api-nest/, web/, common-tests/)
 node_modules/
 dist/
 build/

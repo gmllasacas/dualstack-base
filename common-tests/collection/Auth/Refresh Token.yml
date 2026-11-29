@@ -1,0 +1,26 @@
+info:
+  name: Refresh Token
+  type: http
+  seq: 2
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/refresh"
+  headers:
+    - name: Origin
+      value: "{{origin}}"
+    - name: X-Requested-With
+      value: fetch
+  auth:
+    type: none
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200 && res.body?.data?.accessToken) {
+          bru.setEnvVar("accessToken", res.body.data.accessToken);
+        }
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -1,0 +1,11 @@
+opencollection: 1.0.0
+info:
+  name: Project Base API
+  summary: Unified API collection for api-nest and api-laravel (CONTRACT.md)
+  version: 1.0.0
+request:
+  headers:
+    - name: Accept
+      value: application/json
+  auth:
+    type: inherit
