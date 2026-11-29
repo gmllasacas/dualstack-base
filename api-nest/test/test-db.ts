@@ -1,12 +1,10 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { parseEnv } from 'node:util';
 import { DataSource } from 'typeorm';
 import { type AppEnv, validateEnv } from '../src/config/env.validation.js';
-import {
-  createDataSourceOptions,
-  loadLocalEnvFile,
-} from '../src/database/data-source.js';
+import { createDataSourceOptions } from '../src/database/data-source.js';
 import { seedDatabase } from '../src/database/seeds/seed.service.js';
-
-loadLocalEnvFile();
 
 const TABLES_IN_DELETE_ORDER = [
   'report_exports',
@@ -21,39 +19,60 @@ const TABLES_IN_DELETE_ORDER = [
   'statuses',
 ] as const;
 
-export function resolveTestDatabaseName(): string {
-  if (process.env.TEST_DB_DATABASE) {
-    return process.env.TEST_DB_DATABASE;
+function readTestEnvFile(): Record<string, string> {
+  const candidates = ['.env.test', '.env.test.example'];
+  for (const filename of candidates) {
+    const filePath = path.resolve(process.cwd(), filename);
+    if (fs.existsSync(filePath)) {
+      const parsed = parseEnv(fs.readFileSync(filePath, 'utf8'));
+      const result: Record<string, string> = {};
+      for (const [key, value] of Object.entries(parsed)) {
+        if (value !== undefined) {
+          result[key] = value;
+        }
+      }
+      return result;
+    }
   }
-  const baseDb = process.env.DB_DATABASE || 'app';
-  return baseDb.endsWith('_test') ? baseDb : `${baseDb}_test`;
+  throw new Error('Missing .env.test or .env.test.example in api-nest/');
 }
 
 export function buildTestRawEnv(
   overrides: Record<string, string> = {},
 ): Record<string, string> {
-  const dbConnection = process.env.DB_CONNECTION === 'mysql' ? 'mysql' : 'postgres';
-  const defaultPort = dbConnection === 'mysql' ? '3306' : '5432';
-  const defaultUser = dbConnection === 'mysql' ? 'root' : 'postgres';
+  const fileEnv = readTestEnvFile();
+  const merged: Record<string, string> = { ...fileEnv };
+
+  for (const key of Object.keys(fileEnv)) {
+    const processVal = process.env[key];
+    if (processVal !== undefined) {
+      merged[key] = processVal;
+    }
+  }
+
+  // If shell/CI overrides DB_CONNECTION without specifying DB_PORT/DB_USERNAME, adjust defaults cleanly.
+  if (
+    process.env.DB_CONNECTION &&
+    process.env.DB_CONNECTION !== fileEnv.DB_CONNECTION
+  ) {
+    if (
+      process.env.DB_PORT === undefined ||
+      process.env.DB_PORT === fileEnv.DB_PORT
+    ) {
+      merged.DB_PORT =
+        process.env.DB_CONNECTION === 'mysql' ? '3306' : '5432';
+    }
+    if (
+      process.env.DB_USERNAME === undefined ||
+      process.env.DB_USERNAME === fileEnv.DB_USERNAME
+    ) {
+      merged.DB_USERNAME =
+        process.env.DB_CONNECTION === 'mysql' ? 'root' : 'postgres';
+    }
+  }
 
   return {
-    APP_ENV: 'test',
-    APP_LOCALE: 'en',
-    DB_CONNECTION: dbConnection,
-    DB_HOST: process.env.DB_HOST ?? '127.0.0.1',
-    DB_PORT: process.env.DB_PORT ?? defaultPort,
-    DB_DATABASE: resolveTestDatabaseName(),
-    DB_USERNAME: process.env.DB_USERNAME ?? defaultUser,
-    DB_PASSWORD: process.env.DB_PASSWORD ?? '',
-    REDIS_HOST: process.env.REDIS_HOST ?? '127.0.0.1',
-    REDIS_PORT: process.env.REDIS_PORT ?? '6379',
-    REDIS_PASSWORD: process.env.REDIS_PASSWORD ?? '',
-    JWT_SECRET: 'test-jwt-secret-key-at-least-32-bytes-long-2026',
-    CORS_ORIGINS: 'http://localhost:3000',
-    SEED_ADMIN_EMAIL: 'admin@example.com',
-    SEED_ADMIN_PASSWORD: 'ChangeMe12345!',
-    SWAGGER_ENABLED: 'true',
-    HEALTH_DETAILS: 'true',
+    ...merged,
     ...overrides,
   };
 }
@@ -62,9 +81,12 @@ export function buildTestEnv(overrides: Record<string, string> = {}): AppEnv {
   return validateEnv(buildTestRawEnv(overrides));
 }
 
+export const TEST_ALLOWED_ORIGIN = buildTestEnv().CORS_ORIGINS[0]!;
+export const TEST_BLOCKED_ORIGIN = 'https://evil.example.test';
+
 /**
  * Runs migrations, resets all canonical tables in FK-safe order,
- * and seeds baseline data into the isolated *_test database.
+ * and seeds baseline data into the isolated test database configured in .env.test.
  */
 export async function resetAndSeedTestDatabase(
   overrides: Record<string, string> = {},

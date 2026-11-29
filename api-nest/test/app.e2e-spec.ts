@@ -8,6 +8,8 @@ import { generateUuidV7, isValidUuid } from '../src/common/utils/uuid.util.js';
 import {
   buildTestEnv,
   resetAndSeedTestDatabase,
+  TEST_ALLOWED_ORIGIN,
+  TEST_BLOCKED_ORIGIN,
 } from './test-db.js';
 
 describe('Core Infrastructure (e2e)', () => {
@@ -148,16 +150,16 @@ describe('Core Infrastructure (e2e)', () => {
 
     const allowedCors = await request(app.getHttpServer())
       .get('/api/v1/health')
-      .set('Origin', 'http://localhost:3000')
+      .set('Origin', TEST_ALLOWED_ORIGIN)
       .expect(200);
     expect(allowedCors.headers['access-control-allow-origin']).toBe(
-      'http://localhost:3000',
+      TEST_ALLOWED_ORIGIN,
     );
     expect(allowedCors.headers['access-control-allow-credentials']).toBe('true');
 
     const blockedCors = await request(app.getHttpServer())
       .get('/api/v1/health')
-      .set('Origin', 'https://evil.example.com')
+      .set('Origin', TEST_BLOCKED_ORIGIN)
       .expect(200);
     expect(blockedCors.headers['access-control-allow-origin']).toBeUndefined();
   });

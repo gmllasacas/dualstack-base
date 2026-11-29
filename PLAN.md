@@ -50,7 +50,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
     - `redis` (for `api-nest/` BullMQ and optional `api-laravel/` VPS queues)
 - [x] **0.3 Define Shared Environment Contract**
   - Standardize common `.env` concepts across backends:
-    - `APP_NAME`, `APP_SLUG`, `COMPOSE_PROJECT_NAME`, `APP_LOCALE=en` (`en` | `es`), `APP_PORT`, `DB_CONNECTION` (`postgres` | `mysql`), `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `TEST_DB_DATABASE` (optional E2E override defaulting to `<DB_DATABASE>_test`), `DB_USERNAME`, `DB_PASSWORD`
+    - `APP_NAME`, `APP_SLUG`, `COMPOSE_PROJECT_NAME`, `APP_LOCALE=en` (`en` | `es`), `APP_PORT`, `DB_CONNECTION` (`postgres` | `mysql`), `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` (with separate `.env.test` / `.env.testing` pointing `DB_DATABASE` to `<DB_DATABASE>_test`)
     - `JWT_ALGORITHM=HS256`, `JWT_SECRET` (>=32-byte random secret), `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TTL=900`, `JWT_REFRESH_TTL=604800`
     - `REFRESH_COOKIE_NAME=refresh_token`, `COOKIE_SECURE`, `COOKIE_SAMESITE` (`lax` | `none`)
     - `CORS_ORIGINS` (explicit origin allowlist, `credentials: true`), `TRUST_PROXY` (explicit proxy CIDR/IPs)
@@ -98,7 +98,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] Create idempotent CLI seeder (`npm run seed`):
   - Upsert all 9 canonical `statuses` (`user`, `client`, `report_export`) first.
   - Upsert all 15 canonical permissions (`users:*`, `roles:*`, `clients:*`, `audit:read`, `reports:*`).
-  - Upsert `super_admin` role (`is_system = true`) with all permissions.
+  - Upsert `super_admin` role (`is_system = true`, all permissions) and `viewer` role (`is_system = false`, `clients:read` + `reports:read`).
   - Upsert initial admin user (`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` hashed with `bcrypt` cost `10`–`12`, UUID v7, `user` `active` `status_id`) assigned `super_admin`.
 
 ### 1.3 Auth & Session Module (`src/modules/auth/`)
@@ -115,14 +115,14 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `PATCH /api/v1/auth/me/password` (enforces min 10 / max 72-byte password policy, verifies `currentPassword`, updates `bcrypt` hash, revokes all user refresh tokens, increments `token_version`, clears cookie, logs `AUTH_PASSWORD_CHANGED`)
 
 ### 1.4 RBAC & Users Modules (`src/modules/roles/`, `src/modules/users/`)
-- [ ] `@RequirePermissions(...keys)` decorator + `PermissionsGuard` (global `APP_GUARD` after `JwtAuthGuard`, querying DB roles/permissions for `users.deleted_at IS NULL`).
-- [ ] Roles & Permissions endpoints:
+- [x] `@RequirePermissions(...keys)` decorator + `PermissionsGuard` (global `APP_GUARD` after `JwtAuthGuard`, querying DB roles/permissions for `users.deleted_at IS NULL`).
+- [x] Roles & Permissions endpoints:
   - `GET /api/v1/permissions` (`roles:read`)
   - `GET /api/v1/roles`, `GET /api/v1/roles/:id` (`roles:read`)
   - `POST /api/v1/roles` (`roles:create`, enforce permission-subset escalation check, audit `ROLE_CREATED`)
   - `PATCH /api/v1/roles/:id` (`roles:update`, enforce permission-subset escalation check, protect `is_system` `name` & `super_admin`, audit `ROLE_UPDATED`)
   - `DELETE /api/v1/roles/:id` (`roles:delete`, return `409 CONFLICT` if `is_system` or assigned to active users, audit `ROLE_DELETED`)
-- [ ] Users endpoints (strictly filter `deleted_at IS NULL` everywhere):
+- [x] Users endpoints (strictly filter `deleted_at IS NULL` everywhere):
   - `GET /api/v1/users` (`users:read`, pagination + `search` with wildcard escaping + `status` + `roleId` + allowlisted `sortBy`)
   - `GET /api/v1/users/:id` (`users:read`)
   - `POST /api/v1/users` (`users:create`, enforce password policy + role/permission subset escalation check, audit `USER_CREATED`)
@@ -131,7 +131,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `DELETE /api/v1/users/:id` (`users:delete`):
     - Reject self-deletion (`409 CONFLICT`).
     - Set `deleted_at = NOW()`, overwrite `email` to `<original_email>.delete.<epoch_ms>`, revoke all `refresh_tokens`, increment `token_version`, and record `USER_DELETED` with original email preserved in `changes.before.email`.
-- [ ] Update `common-tests/collection/` (`Roles & Permissions/` and `Users/` endpoints).
+- [x] Update `common-tests/collection/` (`Roles & Permissions/` and `Users/` endpoints).
 
 ### 1.5 Clients Module (`src/modules/clients/` — Reference CRUD Blueprint)
 - [ ] Create clean, self-contained module structure (`clients.module.ts`, `clients.controller.ts`, `clients.service.ts`, `entities/client.entity.ts`, `dto/`) intended as the copy-paste template for future domain modules.
@@ -166,7 +166,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 
 ### 1.8 NestJS Verification
 - [ ] Unit tests for auth rotation/reuse detection, `token_version` invalidation, CSRF guard, email liberation (`users` & `clients`), `statuses` validation, RBAC subset/escalation checks, CSV formula sanitization, and audit redaction (in-memory, no DB dependency).
-- [ ] E2E tests (`supertest`, sequential `fileParallelism: false`) running against the isolated `<DB_DATABASE>_test` (`TEST_DB_DATABASE`) database — auto-migrating, clearing tables in FK-safe order, and re-seeding canonical data without touching the dev DB — covering all Phase 1 endpoints and negative security cases.
+- [ ] E2E tests (`supertest`, sequential `fileParallelism: false`) configured via `api-nest/.env.test` (falling back to `.env.test.example`) against the isolated `<DB_DATABASE>_test` database — auto-migrating, clearing tables in FK-safe order, and re-seeding canonical data without touching the dev DB — covering all Phase 1 endpoints and negative security cases.
 
 ---
 
@@ -190,7 +190,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 ### 2.2 Parallel Migrations & Seeding (`api-laravel/`)
 - [ ] Write Laravel migrations producing the exact same 10 tables (`statuses` first, including `users.token_version`), column types, indexes, and foreign keys as `api-nest/` for both `pgsql` and `mysql` connections.
 - [ ] Configure `HasVersion7Uuids` (Laravel 11+ native UUID v7 trait / `Str::uuid7()`) across all models.
-- [ ] Create idempotent seeders (`php artisan db:seed`) matching the 9 `statuses`, 15 permissions, `super_admin` role, and admin user (`bcrypt` cost `10`–`12`).
+- [ ] Create idempotent seeders (`php artisan db:seed`) matching the 9 `statuses`, 15 permissions, `super_admin` + `viewer` roles, and admin user (`bcrypt` cost `10`–`12`).
 
 ### 2.3 Auth, RBAC, Users, Clients, Audit & Reports Parity
 - [ ] **Auth:** Implement `JwtService` (`firebase/php-jwt` pinned to `HS256`, `iss`/`aud`/`tv` claims), `JwtAuthMiddleware`, `CsrfOriginMiddleware` (`Origin`/`Referer` + `X-Requested-With: fetch`), dummy `bcrypt` timing protection, `refresh_tokens` rotation + `family_id` reuse detection, `token_version` invalidation, password policy (`10`–`72` bytes), and `HttpOnly` `refresh_token` cookie (`Path=/api/v1/auth`).
@@ -201,7 +201,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - Supports `QUEUE_CONNECTION=redis` on VPS and `QUEUE_CONNECTION=database` (or `sync` fallback via `.env`) on shared hosting while updating `report_exports.status_id` identically.
 
 ### 2.4 Laravel Verification (`api-laravel/`)
-- [ ] Unit & Feature tests (`php artisan test` via PHPUnit or Pest) targeting the isolated `<DB_DATABASE>_test` (`TEST_DB_DATABASE`) database with deterministic migration/seed reset so local dev data is never mutated:
+- [ ] Unit & Feature tests (`php artisan test` via PHPUnit or Pest) configured via `api-laravel/.env.testing` targeting the isolated `<DB_DATABASE>_test` database with deterministic migration/seed reset so local dev data is never mutated:
   - `JwtService` `HS256` pinning, `token_version` invalidation, and `TOKEN_EXPIRED` error mapping
   - `CsrfOriginMiddleware` enforcement on `/refresh` & `/logout`, `refresh_tokens` rotation + `family_id` reuse revocation
   - `users` & `clients` soft-delete filtering and `.delete.<epoch_ms>` email liberation

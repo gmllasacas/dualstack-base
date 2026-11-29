@@ -326,6 +326,7 @@ Both backends and the frontend share this exact permission registry:
 - Seed all 9 canonical `statuses` rows first (so foreign keys exist for users/clients/exports).
 - Seed all 15 canonical `permissions` rows.
 - `super_admin` role (`is_system = true`) assigned all permissions above.
+- `viewer` role (`is_system = false`) assigned read-only permissions (`clients:read`, `reports:read`) for non-admin user testing.
 - Default admin user configured via env (`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`) assigned `super_admin` and `user` `active` `status_id`.
 
 ---
@@ -528,4 +529,4 @@ All routes require authentication and strictly filter out soft-deleted clients (
      - Report summary range limits and export lifecycle (including formula-injection neutralization)
 3. **Isolated Test Database Strategy:**
    - Unit tests run strictly in memory without database access.
-   - Backend E2E/feature test suites MUST target an isolated test database (`TEST_DB_DATABASE`, defaulting to `<DB_DATABASE>_test`, e.g., `app_test`) rather than the development database, running sequentially (`fileParallelism: false` / serial feature runs) and resetting/re-seeding canonical tables deterministically per suite. In CI, jobs may point `TEST_DB_DATABASE` at the job's single ephemeral DB service.
+   - Backend E2E/feature test suites MUST load a dedicated test environment file (`.env.test` / `.env.testing`, falling back to `.env.test.example` / `.env.testing.example`) targeting an isolated test database (`DB_DATABASE=<db>_test`, e.g., `app_test`) rather than the development database, running sequentially (`fileParallelism: false` / serial feature runs) and resetting/re-seeding canonical tables deterministically per suite. Shell/CI environment variables override the test env file when running against a single ephemeral CI database.

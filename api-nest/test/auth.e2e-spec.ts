@@ -9,6 +9,7 @@ import { createDataSourceOptions } from '../src/database/data-source.js';
 import {
   buildTestRawEnv,
   resetAndSeedTestDatabase,
+  TEST_ALLOWED_ORIGIN,
 } from './test-db.js';
 import { validateEnv } from '../src/config/env.validation.js';
 
@@ -160,7 +161,7 @@ describe('Auth & Session (e2e)', () => {
     // Valid CSRF headers -> rotates token
     const refreshRes = await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
-      .set('Origin', 'http://localhost:3000')
+      .set('Origin', TEST_ALLOWED_ORIGIN)
       .set('X-Requested-With', 'fetch')
       .set('Cookie', `refresh_token=${firstRefresh}`)
       .expect(200);
@@ -176,7 +177,7 @@ describe('Auth & Session (e2e)', () => {
     // Reuse of already-rotated firstRefresh -> 401 + revokes entire family
     const reuseRes = await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
-      .set('Origin', 'http://localhost:3000')
+      .set('Origin', TEST_ALLOWED_ORIGIN)
       .set('X-Requested-With', 'fetch')
       .set('Cookie', `refresh_token=${firstRefresh}`)
       .expect(401);
@@ -185,7 +186,7 @@ describe('Auth & Session (e2e)', () => {
     // Now even the rotated secondRefresh must be rejected!
     await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
-      .set('Origin', 'http://localhost:3000')
+      .set('Origin', TEST_ALLOWED_ORIGIN)
       .set('X-Requested-With', 'fetch')
       .set('Cookie', `refresh_token=${secondRefresh}`)
       .expect(401);
@@ -218,7 +219,7 @@ describe('Auth & Session (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/logout')
       .set('Authorization', `Bearer ${token1}`)
-      .set('Origin', 'http://localhost:3000')
+      .set('Origin', TEST_ALLOWED_ORIGIN)
       .set('X-Requested-With', 'fetch')
       .set('Cookie', `refresh_token=${refresh1}`)
       .expect(200);
@@ -265,7 +266,7 @@ describe('Auth & Session (e2e)', () => {
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
-      .set('Origin', 'http://localhost:3000')
+      .set('Origin', TEST_ALLOWED_ORIGIN)
       .set('X-Requested-With', 'fetch')
       .set('Cookie', `refresh_token=${refresh2}`)
       .expect(401);

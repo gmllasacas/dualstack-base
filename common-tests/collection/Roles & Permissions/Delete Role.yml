@@ -1,0 +1,19 @@
+info:
+  name: Delete Role
+  type: http
+  seq: 6
+http:
+  method: DELETE
+  url: "{{baseUrl}}/roles/:id"
+  params:
+    - name: id
+      value: "{{roleId}}"
+      type: path
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

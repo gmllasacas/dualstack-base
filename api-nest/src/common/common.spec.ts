@@ -1,6 +1,7 @@
 import {
   type ArgumentsHost,
   ConflictException,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -86,19 +87,28 @@ describe('common utilities and middleware', () => {
     );
     expect(status).toHaveBeenCalledWith(409);
 
-    filter.catch(
-      new Error('SELECT * FROM secret_table failed'),
-      makeHost({ requestId: generateUuidV7(), method: 'GET', url: '/boom' }),
-    );
-    expect(status).toHaveBeenCalledWith(500);
-    expect(json).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        error: {
-          code: 'INTERNAL_ERROR',
-          message: 'An unexpected error occurred.',
-          details: [],
-        },
-      }),
-    );
+    const loggerErrorSpy = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    try {
+      filter.catch(
+        new Error('SELECT * FROM secret_table failed'),
+        makeHost({ requestId: generateUuidV7(), method: 'GET', url: '/boom' }),
+      );
+      expect(loggerErrorSpy).toHaveBeenCalledTimes(1);
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'An unexpected error occurred.',
+            details: [],
+          },
+        }),
+      );
+    } finally {
+      loggerErrorSpy.mockRestore();
+    }
   });
 });

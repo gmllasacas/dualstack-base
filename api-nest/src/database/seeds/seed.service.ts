@@ -4,12 +4,15 @@ import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import type { AppEnv } from '../../config/env.validation.js';
 import {
   CANONICAL_PERMISSIONS,
+  CANONICAL_ROLES,
   CANONICAL_STATUSES,
+  type CanonicalRoleSeed,
 } from './canonical-data.js';
 
 export interface SeedSummary {
   statusesCount: number;
   permissionsCount: number;
+  rolesCount: number;
   superAdminRoleId: string;
   adminUserId: string;
 }
@@ -78,8 +81,8 @@ async function upsertStatuses(
 async function upsertPermissions(
   manager: EntityManager,
   now: Date,
-): Promise<string[]> {
-  const permissionIds: string[] = [];
+): Promise<Map<string, string>> {
+  const permissionMap = new Map<string, string>();
 
   for (const perm of CANONICAL_PERMISSIONS) {
     const existing = await manager
@@ -99,7 +102,7 @@ async function upsertPermissions(
         })
         .where('id = :id', { id: existing.id })
         .execute();
-      permissionIds.push(existing.id);
+      permissionMap.set(perm.key, existing.id);
     } else {
       const id = generateUuidV7();
       await manager
@@ -114,27 +117,28 @@ async function upsertPermissions(
           created_at: now,
         })
         .execute();
-      permissionIds.push(id);
+      permissionMap.set(perm.key, id);
     }
   }
 
-  return permissionIds;
+  return permissionMap;
 }
 
-async function upsertSuperAdminRole(
+async function upsertRole(
   manager: EntityManager,
   isMysql: boolean,
-  permissionIds: string[],
+  role: CanonicalRoleSeed,
+  permissionMap: Map<string, string>,
   now: Date,
 ): Promise<string> {
   const existingRole = await manager
     .createQueryBuilder()
     .select('r.id', 'id')
     .from('roles', 'r')
-    .where('r.name = :name', { name: 'super_admin' })
+    .where('r.name = :name', { name: role.name })
     .getRawOne<{ id: string }>();
 
-  const isSystemValue = isMysql ? 1 : true;
+  const isSystemValue = isMysql ? (role.isSystem ? 1 : 0) : role.isSystem;
   let roleId: string;
 
   if (existingRole) {
@@ -143,8 +147,8 @@ async function upsertSuperAdminRole(
       .createQueryBuilder()
       .update('roles')
       .set({
-        display_name: 'Super Admin',
-        description: 'Full system access',
+        display_name: role.displayName,
+        description: role.description,
         is_system: isSystemValue,
         updated_at: now,
       })
@@ -158,9 +162,9 @@ async function upsertSuperAdminRole(
       .into('roles')
       .values({
         id: roleId,
-        name: 'super_admin',
-        display_name: 'Super Admin',
-        description: 'Full system access',
+        name: role.name,
+        display_name: role.displayName,
+        description: role.description,
         is_system: isSystemValue,
         created_at: now,
         updated_at: now,
@@ -176,8 +180,9 @@ async function upsertSuperAdminRole(
     .getRawMany<{ permissionId: string }>();
 
   const linkedSet = new Set(existingLinks.map((row) => row.permissionId));
-  for (const permissionId of permissionIds) {
-    if (!linkedSet.has(permissionId)) {
+  for (const key of role.permissionKeys) {
+    const permissionId = permissionMap.get(key);
+    if (permissionId && !linkedSet.has(permissionId)) {
       await manager
         .createQueryBuilder()
         .insert()
@@ -192,6 +197,20 @@ async function upsertSuperAdminRole(
   }
 
   return roleId;
+}
+
+async function upsertRoles(
+  manager: EntityManager,
+  isMysql: boolean,
+  permissionMap: Map<string, string>,
+  now: Date,
+): Promise<Map<string, string>> {
+  const roleMap = new Map<string, string>();
+  for (const role of CANONICAL_ROLES) {
+    const id = await upsertRole(manager, isMysql, role, permissionMap, now);
+    roleMap.set(role.name, id);
+  }
+  return roleMap;
 }
 
 async function upsertAdminUser(
@@ -288,13 +307,13 @@ export async function seedDatabase(
       throw new Error('Failed to resolve canonical user:active status');
     }
 
-    const permissionIds = await upsertPermissions(manager, now);
-    const superAdminRoleId = await upsertSuperAdminRole(
-      manager,
-      isMysql,
-      permissionIds,
-      now,
-    );
+    const permissionMap = await upsertPermissions(manager, now);
+    const roleMap = await upsertRoles(manager, isMysql, permissionMap, now);
+    const superAdminRoleId = roleMap.get('super_admin');
+    if (!superAdminRoleId) {
+      throw new Error('Failed to resolve canonical super_admin role');
+    }
+
     const adminUserId = await upsertAdminUser(
       manager,
       env,
@@ -305,7 +324,8 @@ export async function seedDatabase(
 
     return {
       statusesCount: statusMap.size,
-      permissionsCount: permissionIds.length,
+      permissionsCount: permissionMap.size,
+      rolesCount: roleMap.size,
       superAdminRoleId,
       adminUserId,
     };

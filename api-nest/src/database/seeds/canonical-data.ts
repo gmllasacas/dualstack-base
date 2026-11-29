@@ -13,6 +13,14 @@ export interface CanonicalPermissionSeed {
   description: string;
 }
 
+export interface CanonicalRoleSeed {
+  name: string;
+  displayName: string;
+  description: string;
+  isSystem: boolean;
+  permissionKeys: string[];
+}
+
 export const CANONICAL_STATUSES: CanonicalStatusSeed[] = [
   {
     entityType: 'user',
@@ -139,5 +147,22 @@ export const CANONICAL_PERMISSIONS: CanonicalPermissionSeed[] = [
     key: 'reports:export',
     module: 'reports',
     description: 'Request and download report exports',
+  },
+];
+
+export const CANONICAL_ROLES: CanonicalRoleSeed[] = [
+  {
+    name: 'super_admin',
+    displayName: 'Super Admin',
+    description: 'Full system access',
+    isSystem: true,
+    permissionKeys: CANONICAL_PERMISSIONS.map((perm) => perm.key),
+  },
+  {
+    name: 'viewer',
+    displayName: 'Viewer',
+    description: 'Read-only access to clients and reports',
+    isSystem: false,
+    permissionKeys: ['clients:read', 'reports:read'],
   },
 ];

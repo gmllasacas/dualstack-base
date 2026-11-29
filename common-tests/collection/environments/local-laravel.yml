@@ -19,3 +19,12 @@ variables:
     value: ""
     type: string
     secret: true
+  - name: roleId
+    value: ""
+    type: string
+  - name: userId
+    value: ""
+    type: string
+  - name: permissionId
+    value: ""
+    type: string

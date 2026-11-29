@@ -9,7 +9,7 @@ async function main(): Promise<void> {
   try {
     const summary = await seedDatabase(AppDataSource, env);
     console.log(
-      `Seeded ${summary.statusesCount} statuses, ${summary.permissionsCount} permissions, role=${summary.superAdminRoleId}, admin=${summary.adminUserId}`,
+      `Seeded ${summary.statusesCount} statuses, ${summary.permissionsCount} permissions, ${summary.rolesCount} roles, superAdmin=${summary.superAdminRoleId}, admin=${summary.adminUserId}`,
     );
   } finally {
     await AppDataSource.destroy();

@@ -114,6 +114,7 @@ function createReducedErrorStream(filePath: string): pino.DestinationStream {
  */
 export function buildPinoHttpOptions(
   config: ConfigService<AppEnv, true>,
+  stdoutStream: NodeJS.WritableStream = process.stdout,
 ): Options {
   const appEnv = config.get('APP_ENV', { infer: true });
   const level = appEnv === 'test' ? 'silent' : 'info';
@@ -184,7 +185,7 @@ export function buildPinoHttpOptions(
   return {
     ...baseOptions,
     stream: pino.multistream([
-      { level, stream: process.stdout },
+      { level, stream: stdoutStream },
       { level, stream: appLogStream },
       { level: 'error', stream: errorLogStream },
       { level: 'error', stream: reducedErrorStream },

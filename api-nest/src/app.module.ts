@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoggerModule } from 'nestjs-pino';
+import { PermissionsGuard } from './common/guards/permissions.guard.js';
 import { I18nModule } from './common/i18n/i18n.module.js';
 import { type AppEnv, validateEnv } from './config/env.validation.js';
 import { buildPinoHttpOptions } from './config/logger.config.js';
@@ -11,12 +12,18 @@ import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { RolesModule } from './modules/roles/roles.module.js';
 import { StatusesModule } from './modules/statuses/statuses.module.js';
+import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath:
+        process.env.NODE_ENV === 'test'
+          ? ['.env.test', '.env.test.example']
+          : '.env',
       validate: validateEnv,
     }),
     I18nModule,
@@ -63,7 +70,9 @@ import { StatusesModule } from './modules/statuses/statuses.module.js';
     AuditModule,
     AuthModule,
     HealthModule,
+    RolesModule,
     StatusesModule,
+    UsersModule,
   ],
   providers: [
     {
@@ -73,6 +82,10 @@ import { StatusesModule } from './modules/statuses/statuses.module.js';
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: PermissionsGuard,
     },
   ],
 })

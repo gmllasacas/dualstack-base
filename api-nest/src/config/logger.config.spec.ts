@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { ConfigService } from '@nestjs/config';
 import { pinoHttp } from 'pino-http';
 import { validateEnv } from './env.validation.js';
@@ -19,7 +20,7 @@ describe('buildPinoHttpOptions', () => {
   });
 
   it('writes concise JSON to app.log, full errors to error.log, and 1-line summaries to error.reduced.log', () => {
-    const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-logs-'));
+    const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-logs-'));
     tempDirs.push(logDir);
 
     const env = validateEnv({
@@ -30,19 +31,25 @@ describe('buildPinoHttpOptions', () => {
       DB_USERNAME: 'postgres',
       DB_PASSWORD: '',
       JWT_SECRET: 'test-jwt-secret-key-at-least-32-bytes-long-2026',
-      CORS_ORIGINS: 'http://localhost:3000',
+      CORS_ORIGINS: 'https://web.example.test',
       SEED_ADMIN_EMAIL: 'admin@example.com',
       SEED_ADMIN_PASSWORD: 'ChangeMe12345!',
       STORAGE_LOG_PATH: logDir,
     });
 
-    const options = buildPinoHttpOptions(new ConfigService(env));
+    const capturedStdout: string[] = [];
+    const stdoutStream = new PassThrough();
+    stdoutStream.on('data', (chunk: Buffer) => {
+      capturedStdout.push(chunk.toString('utf8'));
+    });
+
+    const options = buildPinoHttpOptions(new ConfigService(env), stdoutStream);
     const httpLogger = pinoHttp(options);
 
     httpLogger.logger.info('Boot sequence completed');
     httpLogger.logger.error(
       {
-        err: new Error('relation "statuses" does not exist'),
+        err: new Error('Simulated database failure'),
         context: 'AllExceptionsFilter',
         requestId: '01a22505-1a30-777b-b8c1-3a8d0d9bb47e',
         method: 'GET',
@@ -58,16 +65,17 @@ describe('buildPinoHttpOptions', () => {
       'utf8',
     );
 
+    expect(capturedStdout.join('')).toContain('Boot sequence completed');
     expect(appLog).toContain('Boot sequence completed');
     expect(appLog).not.toContain('"pid":');
     expect(appLog).not.toContain('"hostname":');
     expect(errorLog).not.toContain('Boot sequence completed');
-    expect(errorLog).toContain('relation \\"statuses\\" does not exist');
+    expect(errorLog).toContain('Simulated database failure');
 
     const reducedLines = reducedLog.trim().split('\n');
     expect(reducedLines).toHaveLength(1);
     expect(reducedLines[0]).toContain(
-      'ERROR [AllExceptionsFilter] req=01a22505-1a30-777b-b8c1-3a8d0d9bb47e GET /api/v1/statuses?entityType=client -> Error: relation "statuses" does not exist',
+      'ERROR [AllExceptionsFilter] req=01a22505-1a30-777b-b8c1-3a8d0d9bb47e GET /api/v1/statuses?entityType=client -> Error: Simulated database failure',
     );
   });
 
