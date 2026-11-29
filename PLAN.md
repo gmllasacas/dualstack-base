@@ -5,6 +5,27 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 
 ---
 
+## Tech Stack & Versions
+
+| Layer | Technology | Version / Constraint | Notes |
+| :--- | :--- | :--- | :--- |
+| **Runtime (Node)** | Node.js / npm | `24.12.0` / `11.6.2` | Active local runtime for `api-nest/`, `web/`, `contract-tests/` |
+| **Runtime (PHP)** | PHP / Composer | `8.4.12` / `2.10.2` | Active local runtime for `api-laravel/` |
+| **Database (Default)** | PostgreSQL | `18.2` (local) / `16-alpine` (Docker) | Portable schema in [CONTRACT.md](CONTRACT.md) |
+| **Database (Alt)** | MySQL | `8.4.3` (local) / `8.4` (Docker) | `utf8mb4` / `utf8mb4_unicode_ci` |
+| **Cache / Queue** | Redis | `8.10.2` (local) / `7-alpine` (Docker) | Required for `api-nest/` BullMQ; optional for `api-laravel/` |
+| **Backend A (`api-nest/`)** | NestJS | `^12.0.2` (ESM, strict TS) | Installed in [api-nest/package.json](api-nest/package.json) |
+| | TypeScript | `^6.0.2` | `module: nodenext` |
+| | TypeORM | `^1.1.3` (`@nestjs/typeorm ^12.0.3`) | Drivers: `pg ^8.23.1`, `mysql2 ^3.24.6` |
+| | Validation / Config | `zod ^4.6.7`, `class-validator ^0.15.1` | `@nestjs/config ^12.1.1`, `class-transformer ^0.5.1` |
+| | Auth / Security | `@nestjs/jwt ^12.0.5`, `bcrypt ^6.0.0` | `passport ^0.7.0`, `helmet ^8.3.0`, `@nestjs/throttler ^6.8.0` |
+| | Queues / Exports / Docs | `bullmq ^6.7.10`, `exceljs ^4.4.0`, `pdfkit ^0.21.0` | `@nestjs/swagger ^12.1.3`, `nestjs-pino ^5.3.2`, `uuid ^14.0.3` |
+| | Testing / Lint | `vitest ^4.1.2`, `supertest ^7.0.0`, `oxlint ^1.58.0` | `vite ^8.0.0` |
+| **Backend B (`api-laravel/`)** | Laravel | Latest compatible with PHP `8.4` | Pinned in `api-laravel/composer.json` during Phase 2.1 |
+| **Frontend (`web/`)** | Next.js / React | Latest compatible with Node `24` | Pinned in `web/package.json` during Phase 3.1 |
+
+---
+
 ## Phase 0 — Workspace & Shared Foundation
 
 - [x] **0.1 Verify Root Flat Layout**
@@ -27,37 +48,37 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
     - `redis` (for `api-nest/` BullMQ and optional `api-laravel/` VPS queues)
 - [x] **0.3 Define Shared Environment Contract**
   - Standardize common `.env` concepts across backends:
-    - `APP_NAME`, `APP_SLUG`, `COMPOSE_PROJECT_NAME`, `APP_PORT`, `DB_CONNECTION` (`postgres` | `mysql`), `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
+    - `APP_NAME`, `APP_SLUG`, `COMPOSE_PROJECT_NAME`, `APP_LOCALE=en` (`en` | `es`), `APP_PORT`, `DB_CONNECTION` (`postgres` | `mysql`), `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
     - `JWT_ALGORITHM=HS256`, `JWT_SECRET` (>=32-byte random secret), `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TTL=900`, `JWT_REFRESH_TTL=604800`
     - `REFRESH_COOKIE_NAME=refresh_token`, `COOKIE_SECURE`, `COOKIE_SAMESITE` (`lax` | `none`)
     - `CORS_ORIGINS` (explicit origin allowlist, `credentials: true`), `TRUST_PROXY` (explicit proxy CIDR/IPs)
     - `SWAGGER_ENABLED=false` (true in local dev), `HEALTH_DETAILS=false` (true in local dev)
     - `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`
-    - `STORAGE_EXPORT_PATH` (private non-public directory), `REPORT_MAX_DAYS=90`, `REPORT_MAX_ROWS=50000`
+    - `STORAGE_LOG_PATH=./storage/logs`, `STORAGE_EXPORT_PATH` (private non-public directories), `REPORT_MAX_DAYS=90`, `REPORT_MAX_ROWS=50000`
 
 ---
 
 ## Phase 1 — Backend A: NestJS (`api-nest/`)
 
 ### 1.1 Scaffold & Core Infrastructure
-- [ ] Scaffold official skeleton: `nest new api-nest` (`npm` or `pnpm`, TypeScript strict mode).
-- [ ] Install core dependencies:
+- [x] Scaffold official skeleton: `nest new api-nest` (`npm` or `pnpm`, TypeScript strict mode).
+- [x] Install core dependencies:
   - Config & validation: `@nestjs/config`, `class-validator`, `class-transformer`, `zod` (env validation)
   - Database: `@nestjs/typeorm` + `typeorm` + `pg` + `mysql2` (or Prisma; TypeORM recommended here for clean dual Postgres/MySQL entity portability)
   - Auth & security: `@nestjs/jwt`, `@nestjs/passport`, `passport`, `passport-jwt`, `bcrypt`, `cookie-parser`, `helmet`, `@nestjs/throttler`
   - Docs, logging & IDs: `@nestjs/swagger`, `nestjs-pino`, `pino-http`, `uuid` (v7 via `uuidv7()`)
   - Queues & exports: `@nestjs/bullmq`, `bullmq`, `ioredis`, `exceljs`, `pdfkit` (or similar lightweight CSV/XLSX/PDF writers)
-- [ ] Implement cross-cutting infrastructure (`src/common/`):
+- [x] Implement cross-cutting infrastructure (`src/common/`):
   - Env validation schema failing fast on startup (including minimum 32-byte `JWT_SECRET`).
-  - `TRUST_PROXY` configuration and Request ID middleware (validate `X-Request-Id` as UUID; regenerate UUID v7 if invalid/missing, attach to logger, echo in header).
-  - Global `ValidationPipe` (`whitelist: true`, `transform: true`, `errorHttpStatusCode: 422`) formatting DTO errors into `CONTRACT.md` `VALIDATION_ERROR` `details[]`.
-  - Global `HttpExceptionFilter` mapping all exceptions (`400`, `401`, `403`, `404`, `409`, `422`, `429`, `500`) to `{ error: { code, message, details }, meta: { statusCode, requestId, timestamp } }` without leaking stack traces.
+  - `TRUST_PROXY` configuration, Request ID middleware (validate `X-Request-Id` as UUID; regenerate UUID v7 if invalid/missing, attach to logger, echo in header), and concise file logging (`STORAGE_LOG_PATH`: `app.log`, `error.log`, and 1-line `error.reduced.log`; silent when `APP_ENV=test`).
+  - Global `ValidationPipe` (`whitelist: true`, `transform: true`, `errorHttpStatusCode: 422`) formatting DTO errors into `CONTRACT.md` `VALIDATION_ERROR` `details[]`, localized via `APP_LOCALE` (`en` default, `es` second option).
+  - Global `HttpExceptionFilter` mapping all exceptions (`400`, `401`, `403`, `404`, `409`, `422`, `429`, `500`) to `{ error: { code, message, details }, meta: { statusCode, requestId, timestamp } }` without leaking stack traces, with localized messages via `APP_LOCALE`.
   - Response interceptor wrapping `{ data, meta: { requestId, ... } }` and search wildcard escaping helper (`%`, `_`, `\`).
   - CORS enabled with `origin: CORS_ORIGINS.split(',')` and `credentials: true`.
   - Swagger gated by `SWAGGER_ENABLED=true` at `/api/docs` and `/api/docs-json`.
-- [ ] Implement Health & Lookups:
+- [x] Implement Health & Lookups:
   - `GET /api/v1/health` (minimal `{ status, timestamp }` when `HEALTH_DETAILS=false`; DB check + `backend: "nest"` when `HEALTH_DETAILS=true`).
-  - `GET /api/v1/statuses` (authenticated) returning seeded status metadata filtered by optional `entityType`.
+  - `GET /api/v1/statuses` (endpoint + `entityType` validation wired; table created in 1.2 and `JwtAuthGuard` applied in 1.3).
 
 ### 1.2 Parallel Migrations & Seeding (`api-nest/`)
 - [ ] Configure TypeORM migrations (`src/database/migrations/`) supporting both PostgreSQL (`UUID`, `JSONB`, `TIMESTAMPTZ`, `BOOLEAN`, `INTEGER`) and MySQL (`CHAR(36)`, `JSON`, `DATETIME(3)`, `TINYINT(1)`, `INT`).
@@ -154,9 +175,9 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [ ] *Architecture note:* Use clean Eloquent models directly mapped to the `CONTRACT.md` tables (`roles`, `permissions`, `role_permissions`, `user_roles`, `audit_logs`) instead of default polymorphic Spatie table schemas, guaranteeing 100% SQL parity with `api-nest/`.
 - [ ] Implement cross-cutting infrastructure:
   - `SecurityHeadersMiddleware` (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Strict-Transport-Security` in HTTPS).
-  - `TrustProxies` configured via `TRUST_PROXY`, and `RequestIdMiddleware` (validate incoming `X-Request-Id` as UUID or generate UUID v7, attach to log context, echo header).
+  - `TrustProxies` configured via `TRUST_PROXY`, `RequestIdMiddleware` (validate incoming `X-Request-Id` as UUID or generate UUID v7, attach to log context, echo header), and Monolog channels under `STORAGE_LOG_PATH` (`app.log`, `error.log`, `error.reduced.log`) matching `CONTRACT.md`.
   - `ApiResponse` trait / `JsonResource` base returning `camelCase` fields and `{ data, meta: { requestId } }`, plus search wildcard escaping helper.
-  - Global exception renderer in `bootstrap/app.php` matching `CONTRACT.md` error codes (`VALIDATION_ERROR` 422, `UNAUTHORIZED`, `TOKEN_EXPIRED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `INTERNAL_ERROR`) without leaking debug traces in production.
+  - Global exception renderer in `bootstrap/app.php` matching `CONTRACT.md` error codes (`VALIDATION_ERROR` 422, `UNAUTHORIZED`, `TOKEN_EXPIRED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `RATE_LIMITED`, `INTERNAL_ERROR`) without leaking debug traces in production, localized via `APP_LOCALE=en|es` (`lang/en`, `lang/es`).
   - `config/cors.php` with `supports_credentials => true`, explicit `CORS_ORIGINS`, and `X-Requested-With` allowed.
   - `GET /api/v1/health` (minimal in production unless `HEALTH_DETAILS=true`), and `GET /api/v1/statuses` returning seeded status metadata.
 
@@ -206,7 +227,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `@tanstack/react-query` (data fetching/caching)
   - `react-hook-form`, `zod`, `@hookform/resolvers`
   - `openapi-typescript` + `openapi-fetch` (or `orval`) generating typed client from `/api/docs-json`
-- [ ] Configure `NEXT_PUBLIC_API_URL` (strictly HTTP/JSON; zero direct DB dependencies) and security headers in `next.config.*` (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`).
+- [ ] Configure `NEXT_PUBLIC_API_URL` (strictly HTTP/JSON; zero direct DB dependencies), `NEXT_PUBLIC_LOCALE` (`en` default | `es`, static config with no UI language selector), and security headers in `next.config.*` (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`).
 
 ### 3.2 Auth Flow & App Shell
 - [ ] Auth client wrapper:

@@ -1,0 +1,197 @@
+import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test, type TestingModule } from '@nestjs/testing';
+import request from 'supertest';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { generateUuidV7, isValidUuid } from '../src/common/utils/uuid.util.js';
+import { validateEnv } from '../src/config/env.validation.js';
+
+describe('Core Infrastructure (e2e)', () => {
+  let app: NestExpressApplication;
+
+  async function bootApp(overrides: Record<string, string> = {}) {
+    const validatedConfig = validateEnv({
+      APP_ENV: 'test',
+      DB_CONNECTION: 'postgres',
+      DB_HOST: '127.0.0.1',
+      DB_PORT: '5432',
+      DB_DATABASE: 'app',
+      DB_USERNAME: 'postgres',
+      DB_PASSWORD: '',
+      JWT_SECRET: 'test-jwt-secret-key-at-least-32-bytes-long-2026',
+      CORS_ORIGINS: 'http://localhost:3000',
+      SEED_ADMIN_EMAIL: 'admin@example.com',
+      SEED_ADMIN_PASSWORD: 'ChangeMe12345!',
+      SWAGGER_ENABLED: 'true',
+      HEALTH_DETAILS: 'true',
+      ...overrides,
+    });
+
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(ConfigService)
+      .useValue(new ConfigService(validatedConfig))
+      .compile();
+
+    const instance =
+      moduleFixture.createNestApplication<NestExpressApplication>();
+    configureApp(instance);
+    await instance.init();
+    return instance;
+  }
+
+  afterEach(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
+
+  it('GET /api/v1/health returns detailed status when HEALTH_DETAILS=true', async () => {
+    app = await bootApp({ HEALTH_DETAILS: 'true' });
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .expect(200);
+
+    expect(res.headers['x-request-id']).toBeDefined();
+    expect(isValidUuid(res.headers['x-request-id'])).toBe(true);
+    expect(res.body).toMatchObject({
+      data: {
+        status: 'ok',
+        backend: 'nest',
+        database: 'up',
+      },
+      meta: {
+        requestId: res.headers['x-request-id'],
+      },
+    });
+    expect(typeof res.body.data.timestamp).toBe('string');
+  });
+
+  it('GET /api/v1/health hides backend and database when HEALTH_DETAILS=false', async () => {
+    app = await bootApp({ HEALTH_DETAILS: 'false' });
+
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .expect(200);
+
+    expect(res.body.data.status).toBe('ok');
+    expect(res.body.data.backend).toBeUndefined();
+    expect(res.body.data.database).toBeUndefined();
+  });
+
+  it('validates X-Request-Id and regenerates invalid values', async () => {
+    app = await bootApp();
+    const validId = generateUuidV7();
+
+    const echoed = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .set('X-Request-Id', validId)
+      .expect(200);
+    expect(echoed.headers['x-request-id']).toBe(validId);
+    expect(echoed.body.meta.requestId).toBe(validId);
+
+    const regenerated = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .set('X-Request-Id', 'not-a-uuid')
+      .expect(200);
+    expect(regenerated.headers['x-request-id']).not.toBe('not-a-uuid');
+    expect(isValidUuid(regenerated.headers['x-request-id'])).toBe(true);
+  });
+
+  it('returns 422 VALIDATION_ERROR and 404 NOT_FOUND in CONTRACT.md envelope', async () => {
+    app = await bootApp();
+
+    const validationRes = await request(app.getHttpServer())
+      .get('/api/v1/statuses?entityType=invalid_type')
+      .expect(422);
+
+    expect(validationRes.body).toMatchObject({
+      error: {
+        code: 'VALIDATION_ERROR',
+        details: [{ field: 'entityType' }],
+      },
+      meta: {
+        statusCode: 422,
+      },
+    });
+
+    const notFoundRes = await request(app.getHttpServer())
+      .get('/api/v1/does-not-exist')
+      .expect(404);
+
+    expect(notFoundRes.body).toMatchObject({
+      error: {
+        code: 'NOT_FOUND',
+      },
+      meta: {
+        statusCode: 404,
+      },
+    });
+  });
+
+  it('serves OpenAPI JSON at /api/docs-json when SWAGGER_ENABLED=true and enforces CORS allowlist', async () => {
+    app = await bootApp({ SWAGGER_ENABLED: 'true' });
+
+    const docsRes = await request(app.getHttpServer())
+      .get('/api/docs-json')
+      .expect(200);
+    expect(docsRes.body.openapi).toBeDefined();
+    expect(docsRes.body.paths['/api/v1/health']).toBeDefined();
+
+    const allowedCors = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .set('Origin', 'http://localhost:3000')
+      .expect(200);
+    expect(allowedCors.headers['access-control-allow-origin']).toBe(
+      'http://localhost:3000',
+    );
+    expect(allowedCors.headers['access-control-allow-credentials']).toBe('true');
+
+    const blockedCors = await request(app.getHttpServer())
+      .get('/api/v1/health')
+      .set('Origin', 'https://evil.example.com')
+      .expect(200);
+    expect(blockedCors.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('localizes validation and HTTP error messages when APP_LOCALE=es while keeping error codes invariant', async () => {
+    app = await bootApp({ APP_LOCALE: 'es' });
+
+    const validationRes = await request(app.getHttpServer())
+      .get('/api/v1/statuses?entityType=invalid_type')
+      .expect(422);
+
+    expect(validationRes.body).toMatchObject({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Los datos proporcionados no son válidos.',
+        details: [
+          {
+            field: 'entityType',
+            message: 'entityType debe ser uno de: user, client, report_export',
+          },
+        ],
+      },
+      meta: {
+        statusCode: 422,
+      },
+    });
+
+    const notFoundRes = await request(app.getHttpServer())
+      .get('/api/v1/does-not-exist')
+      .expect(404);
+
+    expect(notFoundRes.body).toMatchObject({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Recurso no encontrado.',
+      },
+      meta: {
+        statusCode: 404,
+      },
+    });
+  });
+});

@@ -1,0 +1,43 @@
+import type { LocaleMessages } from './en.js';
+
+export const esMessages: LocaleMessages = {
+  errors: {
+    badRequest: 'Solicitud incorrecta.',
+    malformedJson: 'Cuerpo JSON de solicitud con formato inválido.',
+    unauthorized: 'No autorizado.',
+    tokenExpired: 'El token de acceso ha expirado.',
+    forbidden: 'No tiene permisos para realizar esta acción.',
+    notFound: 'Recurso no encontrado.',
+    conflict: 'Conflicto con el recurso.',
+    validationFailed: 'Los datos proporcionados no son válidos.',
+    rateLimited: 'Demasiadas solicitudes. Intente nuevamente más tarde.',
+    internalError: 'Ocurrió un error inesperado.',
+  },
+  validation: {
+    invalidEntityType: 'entityType debe ser uno de: user, client, report_export',
+    isEmail: '{field} debe ser un correo electrónico válido',
+    isNotEmpty: '{field} no debe estar vacío',
+    isString: '{field} debe ser una cadena de texto',
+    isInt: '{field} debe ser un número entero',
+    isBoolean: '{field} debe ser un valor booleano',
+    isUuid: '{field} debe ser un UUID válido',
+    isArray: '{field} debe ser un arreglo',
+    minLength: '{field} es demasiado corto',
+    maxLength: '{field} es demasiado largo',
+    min: '{field} es menor que el valor mínimo permitido',
+    max: '{field} supera el valor máximo permitido',
+    isIn: '{field} contiene un valor no permitido',
+    fallback: '{field} no es válido',
+  },
+  statuses: {
+    'user.active': 'Activo',
+    'user.inactive': 'Inactivo',
+    'user.suspended': 'Suspendido',
+    'client.active': 'Activo',
+    'client.inactive': 'Inactivo',
+    'report_export.pending': 'Pendiente',
+    'report_export.processing': 'Procesando',
+    'report_export.completed': 'Completado',
+    'report_export.failed': 'Fallido',
+  },
+};

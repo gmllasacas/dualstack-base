@@ -15,9 +15,14 @@ Both backends MUST implement this exact contract so that only one backend runs a
 - **Primary Keys:** **UUID v7** as string (`36` chars) in JSON payloads, generated at the application layer (`uuid` v7 in NestJS, `Str::uuid7()` / `HasVersion7Uuids` in Laravel) for chronological ordering and B-tree index locality in both PostgreSQL and MySQL.
 - **Timestamps:** **ISO 8601 UTC** strings in JSON (`YYYY-MM-DDTHH:mm:ss.sssZ`), stored in UTC in the database.
 - **Request Tracing:** Every request accepts an optional `X-Request-Id` header. Both backends MUST strictly validate it as a UUID; if missing or invalid, discard it and generate a new UUID v7 (preventing log injection and SQL `UUID` column errors). Every response MUST echo `X-Request-Id` in headers and include `requestId` in `meta`.
+- **Operational File Logging:** Both backends write structured logs to `<STORAGE_LOG_PATH>` (default `./storage/logs`, outside any web-accessible `public/` root) with `Authorization`/`Cookie`/`Set-Cookie` headers and secrets redacted, ISO 8601 UTC timestamps, and `requestId` correlation:
+  - `app.log`: Concise single-line request/application logs (omitting verbose request/response header dumps).
+  - `error.log`: Full error-level logs including complete stack traces.
+  - `error.reduced.log`: Single-line human-readable error summaries (`[<ISO_UTC>] <LEVEL> [<context>] req=<requestId> <METHOD> <URL> -> <ErrorType>: <message> (<first_app_frame>)`).
 - **Trusted Proxies & Client IP:** Resolve client IP (`audit_logs.ip_address` and rate limiting) only through explicitly configured trusted proxies (`TRUST_PROXY`), never trusting raw unvalidated `X-Forwarded-For` headers.
 - **CORS:** Configured via explicit environment allowlist (`CORS_ORIGINS`, never `*`) with `credentials: true` enabled so `HttpOnly` refresh cookies work across decoupled frontend/backend origins, allowing `Authorization`, `Content-Type`, `X-Request-Id`, and `X-Requested-With`.
 - **Tenancy Scope:** **Single-tenant** base (no `organization_id` or `tenant_id` scoping in base tables).
+- **Localization (`APP_LOCALE`):** Configuration-driven localization supporting **`en`** (default) and **`es`** (second option) via environment configuration (`APP_LOCALE=en|es` on backends; `NEXT_PUBLIC_LOCALE=en|es` on `web/`), with **no runtime UI language switcher**. Machine-readable `error.code` values, JSON field names, and canonical `statuses.code` / permission keys remain invariant across locales; human-readable error/validation messages, localized status labels, and UI copy follow the configured locale.
 
 ---
 
