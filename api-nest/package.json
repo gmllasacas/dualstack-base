@@ -20,7 +20,10 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "migration:run": "npm run build && node dist/database/migrate.js",
+    "migration:revert": "npm run build && node dist/database/migrate.js revert",
+    "seed": "npm run build && node dist/database/seed.js"
   },
   "dependencies": {
     "@nestjs/bullmq": "^12.0.2",

@@ -526,3 +526,6 @@ All routes require authentication and strictly filter out soft-deleted clients (
      - Clients CRUD (`409 CONFLICT` on duplicate email, pagination/search/status filters, audit diff)
      - `X-Request-Id` invalid-UUID rejection/regeneration, `LIKE` wildcard escaping, and `audit_logs` creation + redaction
      - Report summary range limits and export lifecycle (including formula-injection neutralization)
+3. **Isolated Test Database Strategy:**
+   - Unit tests run strictly in memory without database access.
+   - Backend E2E/feature test suites MUST target an isolated test database (`TEST_DB_DATABASE`, defaulting to `<DB_DATABASE>_test`, e.g., `app_test`) rather than the development database, running sequentially (`fileParallelism: false` / serial feature runs) and resetting/re-seeding canonical tables deterministically per suite. In CI, jobs may point `TEST_DB_DATABASE` at the job's single ephemeral DB service.

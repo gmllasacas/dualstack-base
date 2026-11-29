@@ -44,11 +44,11 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
     ```
 - [x] **0.2 Local Database & Cache Environment**
   - Configure either Laragon local services (MySQL/PostgreSQL) or a root `docker-compose.yml` providing:
-    - `postgres` (default) and/or `mysql` (`8.x`)
+    - `postgres` (default) and/or `mysql` (`8.x`) with both `<DB_DATABASE>` (dev, e.g., `app`) and `<DB_DATABASE>_test` (isolated E2E/feature test DB, e.g., `app_test`)
     - `redis` (for `api-nest/` BullMQ and optional `api-laravel/` VPS queues)
 - [x] **0.3 Define Shared Environment Contract**
   - Standardize common `.env` concepts across backends:
-    - `APP_NAME`, `APP_SLUG`, `COMPOSE_PROJECT_NAME`, `APP_LOCALE=en` (`en` | `es`), `APP_PORT`, `DB_CONNECTION` (`postgres` | `mysql`), `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
+    - `APP_NAME`, `APP_SLUG`, `COMPOSE_PROJECT_NAME`, `APP_LOCALE=en` (`en` | `es`), `APP_PORT`, `DB_CONNECTION` (`postgres` | `mysql`), `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `TEST_DB_DATABASE` (optional E2E override defaulting to `<DB_DATABASE>_test`), `DB_USERNAME`, `DB_PASSWORD`
     - `JWT_ALGORITHM=HS256`, `JWT_SECRET` (>=32-byte random secret), `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_ACCESS_TTL=900`, `JWT_REFRESH_TTL=604800`
     - `REFRESH_COOKIE_NAME=refresh_token`, `COOKIE_SECURE`, `COOKIE_SAMESITE` (`lax` | `none`)
     - `CORS_ORIGINS` (explicit origin allowlist, `credentials: true`), `TRUST_PROXY` (explicit proxy CIDR/IPs)
@@ -81,8 +81,8 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `GET /api/v1/statuses` (endpoint + `entityType` validation wired; table created in 1.2 and `JwtAuthGuard` applied in 1.3).
 
 ### 1.2 Parallel Migrations & Seeding (`api-nest/`)
-- [ ] Configure TypeORM migrations (`src/database/migrations/`) supporting both PostgreSQL (`UUID`, `JSONB`, `TIMESTAMPTZ`, `BOOLEAN`, `INTEGER`) and MySQL (`CHAR(36)`, `JSON`, `DATETIME(3)`, `TINYINT(1)`, `INT`).
-- [ ] Create migrations for all 10 canonical tables in [CONTRACT.md](CONTRACT.md) (`statuses` first so `status_id` FKs resolve cleanly):
+- [x] Configure TypeORM migrations (`src/database/migrations/`) supporting both PostgreSQL (`UUID`, `JSONB`, `TIMESTAMPTZ`, `BOOLEAN`, `INTEGER`) and MySQL (`CHAR(36)`, `JSON`, `DATETIME(3)`, `TINYINT(1)`, `INT`).
+- [x] Create migrations for all 10 canonical tables in [CONTRACT.md](CONTRACT.md) (`statuses` first so `status_id` FKs resolve cleanly):
   1. `statuses`
   2. `users` (including `token_version`)
   3. `refresh_tokens`
@@ -93,7 +93,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   8. `clients`
   9. `audit_logs`
   10. `report_exports`
-- [ ] Create idempotent CLI seeder (`npm run seed`):
+- [x] Create idempotent CLI seeder (`npm run seed`):
   - Upsert all 9 canonical `statuses` (`user`, `client`, `report_export`) first.
   - Upsert all 15 canonical permissions (`users:*`, `roles:*`, `clients:*`, `audit:read`, `reports:*`).
   - Upsert `super_admin` role (`is_system = true`) with all permissions.
@@ -159,8 +159,8 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - Verify `requested_by === currentUser.id`, `status === 'completed'` (else `409 CONFLICT`), and canonical path containment inside `STORAGE_EXPORT_PATH`; stream file with attachment headers; log `REPORT_EXPORT_DOWNLOADED`.
 
 ### 1.8 NestJS Verification
-- [ ] Unit tests for auth rotation/reuse detection, `token_version` invalidation, CSRF guard, email liberation (`users` & `clients`), `statuses` validation, RBAC subset/escalation checks, CSV formula sanitization, and audit redaction.
-- [ ] E2E tests (`supertest`) covering all Phase 1 endpoints and negative security cases.
+- [ ] Unit tests for auth rotation/reuse detection, `token_version` invalidation, CSRF guard, email liberation (`users` & `clients`), `statuses` validation, RBAC subset/escalation checks, CSV formula sanitization, and audit redaction (in-memory, no DB dependency).
+- [ ] E2E tests (`supertest`, sequential `fileParallelism: false`) running against the isolated `<DB_DATABASE>_test` (`TEST_DB_DATABASE`) database — auto-migrating, clearing tables in FK-safe order, and re-seeding canonical data without touching the dev DB — covering all Phase 1 endpoints and negative security cases.
 
 ---
 
@@ -195,7 +195,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - Supports `QUEUE_CONNECTION=redis` on VPS and `QUEUE_CONNECTION=database` (or `sync` fallback via `.env`) on shared hosting while updating `report_exports.status_id` identically.
 
 ### 2.4 Laravel Verification (`api-laravel/`)
-- [ ] Unit & Feature tests (`php artisan test` via PHPUnit or Pest):
+- [ ] Unit & Feature tests (`php artisan test` via PHPUnit or Pest) targeting the isolated `<DB_DATABASE>_test` (`TEST_DB_DATABASE`) database with deterministic migration/seed reset so local dev data is never mutated:
   - `JwtService` `HS256` pinning, `token_version` invalidation, and `TOKEN_EXPIRED` error mapping
   - `CsrfOriginMiddleware` enforcement on `/refresh` & `/logout`, `refresh_tokens` rotation + `family_id` reuse revocation
   - `users` & `clients` soft-delete filtering and `.delete.<epoch_ms>` email liberation

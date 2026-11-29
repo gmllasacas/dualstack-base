@@ -5,28 +5,20 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { generateUuidV7, isValidUuid } from '../src/common/utils/uuid.util.js';
-import { validateEnv } from '../src/config/env.validation.js';
+import {
+  buildTestEnv,
+  resetAndSeedTestDatabase,
+} from './test-db.js';
 
 describe('Core Infrastructure (e2e)', () => {
   let app: NestExpressApplication;
 
+  beforeAll(async () => {
+    await resetAndSeedTestDatabase();
+  });
+
   async function bootApp(overrides: Record<string, string> = {}) {
-    const validatedConfig = validateEnv({
-      APP_ENV: 'test',
-      DB_CONNECTION: 'postgres',
-      DB_HOST: '127.0.0.1',
-      DB_PORT: '5432',
-      DB_DATABASE: 'app',
-      DB_USERNAME: 'postgres',
-      DB_PASSWORD: '',
-      JWT_SECRET: 'test-jwt-secret-key-at-least-32-bytes-long-2026',
-      CORS_ORIGINS: 'http://localhost:3000',
-      SEED_ADMIN_EMAIL: 'admin@example.com',
-      SEED_ADMIN_PASSWORD: 'ChangeMe12345!',
-      SWAGGER_ENABLED: 'true',
-      HEALTH_DETAILS: 'true',
-      ...overrides,
-    });
+    const validatedConfig = buildTestEnv(overrides);
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -192,6 +184,38 @@ describe('Core Infrastructure (e2e)', () => {
       meta: {
         statusCode: 404,
       },
+    });
+  });
+
+  it('GET /api/v1/statuses returns seeded statuses filtered by entityType and localized via APP_LOCALE', async () => {
+    app = await bootApp({ APP_LOCALE: 'en' });
+
+    const allRes = await request(app.getHttpServer())
+      .get('/api/v1/statuses')
+      .expect(200);
+    expect(allRes.body.data).toHaveLength(9);
+
+    const clientEn = await request(app.getHttpServer())
+      .get('/api/v1/statuses?entityType=client')
+      .expect(200);
+    expect(clientEn.body.data).toHaveLength(2);
+    expect(clientEn.body.data[0]).toMatchObject({
+      entityType: 'client',
+      code: 'active',
+      label: 'Active',
+      isDefault: true,
+    });
+    await app.close();
+
+    app = await bootApp({ APP_LOCALE: 'es' });
+    const clientEs = await request(app.getHttpServer())
+      .get('/api/v1/statuses?entityType=client')
+      .expect(200);
+    expect(clientEs.body.data[0]).toMatchObject({
+      entityType: 'client',
+      code: 'active',
+      label: 'Activo',
+      isDefault: true,
     });
   });
 });
