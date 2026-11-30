@@ -122,12 +122,12 @@ describe('ClientsService', () => {
       limit: 20,
       sortBy: 'createdAt',
       sortOrder: 'desc',
-      search: '50%_acme\\',
+      search: '50%_acme!',
       status: 'inactive',
     });
 
     expect(andWhere).toHaveBeenCalledWith(expect.any(String), {
-      pattern: '%50\\%\\_acme\\\\%',
+      pattern: '%50!%!_acme!!%',
     });
     expect(andWhere).toHaveBeenCalledWith('s.code = :status', {
       status: 'inactive',

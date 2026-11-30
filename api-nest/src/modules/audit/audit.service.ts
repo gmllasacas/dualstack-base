@@ -247,7 +247,7 @@ export class AuditService {
     if (query.search?.trim()) {
       const pattern = `%${escapeLikePattern(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
-        "(LOWER(al.action) LIKE :pattern OR LOWER(al.resource_type) LIKE :pattern OR LOWER(COALESCE(al.resource_id, '')) LIKE :pattern OR LOWER(COALESCE(u.email, '')) LIKE :pattern)",
+        "(LOWER(al.action) LIKE :pattern ESCAPE '!' OR LOWER(al.resource_type) LIKE :pattern ESCAPE '!' OR LOWER(COALESCE(al.resource_id, '')) LIKE :pattern ESCAPE '!' OR LOWER(COALESCE(u.email, '')) LIKE :pattern ESCAPE '!')",
         { pattern },
       );
     }

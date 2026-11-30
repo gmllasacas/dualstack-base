@@ -209,4 +209,24 @@ describe('Clients CRUD Blueprint (e2e)', () => {
       await ds.destroy();
     }
   });
+
+  it('returns 409 CONFLICT instead of 500 on concurrent duplicate email creation', async () => {
+    const adminToken = await login('admin@example.com', 'ChangeMe12345!');
+
+    const [resA, resB] = await Promise.all([
+      request(app.getHttpServer())
+        .post('/api/v1/clients')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Race A', email: 'concurrent-race@acme.example' }),
+      request(app.getHttpServer())
+        .post('/api/v1/clients')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Race B', email: 'concurrent-race@acme.example' }),
+    ]);
+
+    const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([201, 409]);
+    const failed = resA.status === 409 ? resA : resB;
+    expect(failed.body.error.code).toBe('CONFLICT');
+  });
 });

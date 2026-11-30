@@ -24,8 +24,13 @@ export function configureApp(app: NestExpressApplication): ConfigService<AppEnv,
   app.use(requestIdMiddleware);
   app.use(cookieParser());
 
-  const defaultHelmet = helmet();
-  const swaggerHelmet = helmet({ contentSecurityPolicy: false });
+  const defaultHelmet = helmet({
+    xFrameOptions: { action: 'deny' },
+  });
+  const swaggerHelmet = helmet({
+    contentSecurityPolicy: false,
+    xFrameOptions: { action: 'deny' },
+  });
   const swaggerEnabled = configService.get('SWAGGER_ENABLED', { infer: true });
 
   app.use((req: Request, res: Response, next: NextFunction) => {

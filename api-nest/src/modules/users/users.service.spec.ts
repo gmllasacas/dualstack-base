@@ -137,11 +137,11 @@ describe('UsersService', () => {
       limit: 10,
       sortBy: 'createdAt',
       sortOrder: 'desc',
-      search: '100%_test\\',
+      search: '100%_test!',
     });
 
     expect(andWhere).toHaveBeenCalledWith(expect.any(String), {
-      pattern: '%100\\%\\_test\\\\%',
+      pattern: '%100!%!_test!!%',
     });
     expect(res.meta.total).toBe(0);
   });

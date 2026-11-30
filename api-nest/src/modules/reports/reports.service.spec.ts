@@ -27,6 +27,7 @@ import { ReportsService } from './reports.service.js';
 interface QbStep {
   getRawOne?: unknown;
   getRawMany?: unknown[];
+  onAndWhere?: ReturnType<typeof vi.fn>;
 }
 
 function createMockQb(step: QbStep = {}) {
@@ -36,7 +37,7 @@ function createMockQb(step: QbStep = {}) {
     innerJoin: vi.fn().mockReturnThis(),
     leftJoin: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
-    andWhere: vi.fn().mockReturnThis(),
+    andWhere: step.onAndWhere ?? vi.fn().mockReturnThis(),
     groupBy: vi.fn().mockReturnThis(),
     orderBy: vi.fn().mockReturnThis(),
     addOrderBy: vi.fn().mockReturnThis(),
@@ -341,5 +342,57 @@ describe('Report writers & ReportsService', () => {
       fs.rmSync(tempDir, { recursive: true, force: true });
       fs.rmSync(outsideFile, { force: true });
     }
+  });
+
+  it('streamRowsForExport paginates via id keyset cursor across multiple chunks', async () => {
+    const firstBatchRows = Array.from({ length: 500 }, (_, i) => ({
+      id: `id-${500 - i}`,
+      action: 'AUTH_LOGIN_SUCCESS',
+      resourceType: 'user',
+      resourceId: null,
+      actorEmail: 'admin@example.com',
+      ipAddress: '127.0.0.1',
+      requestId: 'req-1',
+      createdAt: new Date('2026-11-30T00:00:00.000Z'),
+    }));
+    const secondBatchRows = [
+      {
+        id: 'id-0',
+        action: 'AUTH_LOGOUT',
+        resourceType: 'user',
+        resourceId: null,
+        actorEmail: 'admin@example.com',
+        ipAddress: '127.0.0.1',
+        requestId: 'req-2',
+        createdAt: new Date('2026-11-30T00:00:00.000Z'),
+      },
+    ];
+    const firstAndWhere = vi.fn().mockReturnThis();
+    const secondAndWhere = vi.fn().mockReturnThis();
+    const deps = makeDeps(os.tmpdir());
+    const service = new ReportsService(
+      createDataSourceMock([
+        { getRawMany: firstBatchRows, onAndWhere: firstAndWhere },
+        { getRawMany: secondBatchRows, onAndWhere: secondAndWhere },
+      ]),
+      deps.configService,
+      deps.statusesService,
+      deps.auditService,
+      deps.i18n,
+      deps.exportsQueue,
+    );
+
+    const batches: unknown[][][] = [];
+    for await (const batch of service.streamRowsForExport('audit_logs', null)) {
+      batches.push(batch);
+    }
+
+    expect(batches).toHaveLength(2);
+    expect(batches[0]).toHaveLength(500);
+    expect(batches[1]).toHaveLength(1);
+    expect(firstAndWhere).not.toHaveBeenCalled();
+    expect(secondAndWhere).toHaveBeenCalledWith('al.id < :cursorId', {
+      cursorId: 'id-1',
+    });
   });
 });

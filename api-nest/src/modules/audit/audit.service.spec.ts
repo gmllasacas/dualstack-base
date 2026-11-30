@@ -180,7 +180,7 @@ describe('AuditService', () => {
       resourceId: 'client-1',
       from: '2026-11-29',
       to: '2026-11-29',
-      search: '50%_acme\\',
+      search: '50%_acme!',
     });
 
     expect(andWhere).toHaveBeenCalledWith('al.actor_id = :actorId', {
@@ -190,7 +190,7 @@ describe('AuditService', () => {
       action: 'CLIENT_UPDATED',
     });
     expect(andWhere).toHaveBeenCalledWith(expect.any(String), {
-      pattern: '%50\\%\\_acme\\\\%',
+      pattern: '%50!%!_acme!!%',
     });
     expect(res.data).toEqual([
       {

@@ -11,12 +11,18 @@ import {
   type RequestWithId,
   requestIdMiddleware,
 } from './middleware/request-id.middleware.js';
-import { escapeLikePattern } from './utils/sql.util.js';
+import {
+  escapeLikePattern,
+  isUniqueConstraintError,
+  runWithUniqueConflict,
+} from './utils/sql.util.js';
 import { generateUuidV7, isValidUuid } from './utils/uuid.util.js';
 
 describe('common utilities and middleware', () => {
   it('escapes SQL LIKE wildcard characters', () => {
-    expect(escapeLikePattern('100%_test\\path')).toBe('100\\%\\_test\\\\path');
+    expect(escapeLikePattern('100%_test\\path!end')).toBe(
+      '100!%!_test\\path!!end',
+    );
   });
 
   it('validates UUIDs and rejects log injection payloads', () => {
@@ -110,5 +116,35 @@ describe('common utilities and middleware', () => {
     } finally {
       loggerErrorSpy.mockRestore();
     }
+  });
+
+  it('detects Postgres/MySQL unique constraint errors and maps them to 409 CONFLICT', async () => {
+    expect(isUniqueConstraintError({ driverError: { code: '23505' } })).toBe(
+      true,
+    );
+    expect(
+      isUniqueConstraintError({ driverError: { code: 'ER_DUP_ENTRY' } }),
+    ).toBe(true);
+    expect(isUniqueConstraintError({ driverError: { errno: 1062 } })).toBe(
+      true,
+    );
+    expect(isUniqueConstraintError({ driverError: { code: '23503' } })).toBe(
+      false,
+    );
+    expect(isUniqueConstraintError(new Error('other'))).toBe(false);
+
+    await expect(
+      runWithUniqueConflict(
+        () => Promise.reject({ driverError: { code: '23505' } }),
+        'i18n:errors.emailAlreadyExists',
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    await expect(
+      runWithUniqueConflict(
+        () => Promise.reject(new Error('connection lost')),
+        'i18n:errors.emailAlreadyExists',
+      ),
+    ).rejects.toThrow('connection lost');
   });
 });

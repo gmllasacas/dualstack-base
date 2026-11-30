@@ -546,22 +546,24 @@ export class ReportsService {
   ): AsyncGenerator<unknown[][]> {
     const maxRows = this.configService.get('REPORT_MAX_ROWS', { infer: true });
     let fetched = 0;
+    let cursorId: string | null = null;
 
     while (fetched < maxRows) {
       const limit = Math.min(EXPORT_CHUNK_SIZE, maxRows - fetched);
-      const batch =
+      const batch: { rows: unknown[][]; nextCursor: string | null } =
         type === 'users_summary'
-          ? await this.fetchUsersBatch(filters, fetched, limit)
-          : await this.fetchAuditBatch(filters, fetched, limit);
+          ? await this.fetchUsersBatch(filters, cursorId, limit)
+          : await this.fetchAuditBatch(filters, cursorId, limit);
 
-      if (batch.length === 0) {
+      if (batch.rows.length === 0) {
         break;
       }
 
-      fetched += batch.length;
-      yield batch;
+      fetched += batch.rows.length;
+      cursorId = batch.nextCursor;
+      yield batch.rows;
 
-      if (batch.length < limit) {
+      if (batch.rows.length < limit) {
         break;
       }
     }
@@ -622,9 +624,9 @@ export class ReportsService {
 
   private async fetchUsersBatch(
     filters: ReportExportFiltersDto | null,
-    offset: number,
+    cursorId: string | null,
     limit: number,
-  ): Promise<unknown[][]> {
+  ): Promise<{ rows: unknown[][]; nextCursor: string | null }> {
     const qb = this.dataSource
       .createQueryBuilder()
       .select([
@@ -640,6 +642,9 @@ export class ReportsService {
       .innerJoin('statuses', 's', 's.id = u.status_id')
       .where('u.deleted_at IS NULL');
 
+    if (cursorId) {
+      qb.andWhere('u.id < :cursorId', { cursorId });
+    }
     if (filters?.status?.trim()) {
       qb.andWhere('s.code = :status', { status: filters.status.trim() });
     }
@@ -655,9 +660,7 @@ export class ReportsService {
     }
 
     const rows = await qb
-      .orderBy('u.created_at', 'DESC')
-      .addOrderBy('u.id', 'ASC')
-      .offset(offset)
+      .orderBy('u.id', 'DESC')
       .limit(limit)
       .getRawMany<{
         id: string;
@@ -670,7 +673,7 @@ export class ReportsService {
       }>();
 
     if (rows.length === 0) {
-      return [];
+      return { rows: [], nextCursor: null };
     }
 
     const userIds = rows.map((r) => r.id);
@@ -690,23 +693,26 @@ export class ReportsService {
       rolesByUser.set(rr.userId, list);
     }
 
-    return rows.map((row) => [
-      row.id,
-      row.email,
-      row.firstName,
-      row.lastName,
-      row.status,
-      (rolesByUser.get(row.id) ?? []).join(', '),
-      toIsoOrNull(row.lastLoginAt) ?? '',
-      toIsoString(row.createdAt),
-    ]);
+    return {
+      rows: rows.map((row) => [
+        row.id,
+        row.email,
+        row.firstName,
+        row.lastName,
+        row.status,
+        (rolesByUser.get(row.id) ?? []).join(', '),
+        toIsoOrNull(row.lastLoginAt) ?? '',
+        toIsoString(row.createdAt),
+      ]),
+      nextCursor: rows[rows.length - 1]!.id,
+    };
   }
 
   private async fetchAuditBatch(
     filters: ReportExportFiltersDto | null,
-    offset: number,
+    cursorId: string | null,
     limit: number,
-  ): Promise<unknown[][]> {
+  ): Promise<{ rows: unknown[][]; nextCursor: string | null }> {
     const qb = this.dataSource
       .createQueryBuilder()
       .select([
@@ -723,6 +729,9 @@ export class ReportsService {
       .leftJoin('users', 'u', 'u.id = al.actor_id AND u.deleted_at IS NULL')
       .where('1 = 1');
 
+    if (cursorId) {
+      qb.andWhere('al.id < :cursorId', { cursorId });
+    }
     if (filters?.actorId) {
       qb.andWhere('al.actor_id = :actorId', { actorId: filters.actorId });
     }
@@ -746,9 +755,7 @@ export class ReportsService {
     }
 
     const rows = await qb
-      .orderBy('al.created_at', 'DESC')
-      .addOrderBy('al.id', 'ASC')
-      .offset(offset)
+      .orderBy('al.id', 'DESC')
       .limit(limit)
       .getRawMany<{
         id: string;
@@ -761,16 +768,23 @@ export class ReportsService {
         createdAt: Date | string;
       }>();
 
-    return rows.map((row) => [
-      row.id,
-      row.action,
-      row.resourceType,
-      row.resourceId ?? '',
-      row.actorEmail ?? '',
-      row.ipAddress ?? '',
-      row.requestId ?? '',
-      toIsoString(row.createdAt),
-    ]);
+    if (rows.length === 0) {
+      return { rows: [], nextCursor: null };
+    }
+
+    return {
+      rows: rows.map((row) => [
+        row.id,
+        row.action,
+        row.resourceType,
+        row.resourceId ?? '',
+        row.actorEmail ?? '',
+        row.ipAddress ?? '',
+        row.requestId ?? '',
+        toIsoString(row.createdAt),
+      ]),
+      nextCursor: rows[rows.length - 1]!.id,
+    };
   }
 
   private buildBaseExportQuery(executor: EntityManager) {

@@ -14,7 +14,10 @@ import {
 import { hashPassword } from '../../common/utils/password.util.js';
 import type { RequestMetadata } from '../../common/utils/request-context.util.js';
 import { buildLiberatedEmail } from '../../common/utils/soft-delete.util.js';
-import { escapeLikePattern } from '../../common/utils/sql.util.js';
+import {
+  escapeLikePattern,
+  runWithUniqueConflict,
+} from '../../common/utils/sql.util.js';
 import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RefreshTokensService } from '../auth/refresh-tokens.service.js';
@@ -101,7 +104,7 @@ export class UsersService {
     if (query.search?.trim()) {
       const pattern = `%${escapeLikePattern(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
-        '(LOWER(u.email) LIKE :pattern OR LOWER(u.first_name) LIKE :pattern OR LOWER(u.last_name) LIKE :pattern)',
+        "(LOWER(u.email) LIKE :pattern ESCAPE '!' OR LOWER(u.first_name) LIKE :pattern ESCAPE '!' OR LOWER(u.last_name) LIKE :pattern ESCAPE '!')",
         { pattern },
       );
     }
@@ -225,49 +228,53 @@ export class UsersService {
     const userId = generateUuidV7();
     const now = new Date();
 
-    await this.dataSource.transaction(async (manager) => {
-      await manager
-        .createQueryBuilder()
-        .insert()
-        .into('users')
-        .values({
-          id: userId,
-          email,
-          password_hash: passwordHash,
-          first_name: dto.firstName.trim(),
-          last_name: dto.lastName.trim(),
-          status_id: status.id,
-          token_version: 1,
-          created_at: now,
-          updated_at: now,
-        })
-        .execute();
-
-      await this.insertUserRoles(userId, roleIds, now, manager);
-
-      await this.auditService.record(
-        {
-          actorId: actor.id,
-          action: 'USER_CREATED',
-          resourceType: 'user',
-          resourceId: userId,
-          changes: {
-            after: {
+    await runWithUniqueConflict(
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          await manager
+            .createQueryBuilder()
+            .insert()
+            .into('users')
+            .values({
               id: userId,
               email,
-              firstName: dto.firstName.trim(),
-              lastName: dto.lastName.trim(),
-              status: status.code,
-              roles: assignedRoles.map((r) => r.name),
+              password_hash: passwordHash,
+              first_name: dto.firstName.trim(),
+              last_name: dto.lastName.trim(),
+              status_id: status.id,
+              token_version: 1,
+              created_at: now,
+              updated_at: now,
+            })
+            .execute();
+
+          await this.insertUserRoles(userId, roleIds, now, manager);
+
+          await this.auditService.record(
+            {
+              actorId: actor.id,
+              action: 'USER_CREATED',
+              resourceType: 'user',
+              resourceId: userId,
+              changes: {
+                after: {
+                  id: userId,
+                  email,
+                  firstName: dto.firstName.trim(),
+                  lastName: dto.lastName.trim(),
+                  status: status.code,
+                  roles: assignedRoles.map((r) => r.name),
+                },
+              },
+              ipAddress: meta.ipAddress,
+              userAgent: meta.userAgent,
+              requestId: meta.requestId,
             },
-          },
-          ipAddress: meta.ipAddress,
-          userAgent: meta.userAgent,
-          requestId: meta.requestId,
-        },
-        manager,
-      );
-    });
+            manager,
+          );
+        }),
+      'i18n:errors.emailAlreadyExists',
+    );
 
     return this.findOne(userId);
   }

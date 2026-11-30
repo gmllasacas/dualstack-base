@@ -14,7 +14,10 @@ import {
   buildPaginationMeta,
   type PaginationMeta,
 } from '../../common/utils/pagination.util.js';
-import { escapeLikePattern } from '../../common/utils/sql.util.js';
+import {
+  escapeLikePattern,
+  runWithUniqueConflict,
+} from '../../common/utils/sql.util.js';
 import type { RequestMetadata } from '../../common/utils/request-context.util.js';
 import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -113,7 +116,7 @@ export class RolesService {
     if (query.search?.trim()) {
       const pattern = `%${escapeLikePattern(query.search.trim().toLowerCase())}%`;
       qb.where(
-        '(LOWER(r.name) LIKE :pattern OR LOWER(r.display_name) LIKE :pattern)',
+        "(LOWER(r.name) LIKE :pattern ESCAPE '!' OR LOWER(r.display_name) LIKE :pattern ESCAPE '!')",
         { pattern },
       );
     }
@@ -219,46 +222,50 @@ export class RolesService {
     const now = new Date();
     const isMysql = this.dataSource.options.type === 'mysql';
 
-    await this.dataSource.transaction(async (manager) => {
-      await manager
-        .createQueryBuilder()
-        .insert()
-        .into('roles')
-        .values({
-          id: roleId,
-          name,
-          display_name: dto.displayName.trim(),
-          description: dto.description?.trim() ?? null,
-          is_system: isMysql ? 0 : false,
-          created_at: now,
-          updated_at: now,
-        })
-        .execute();
-
-      await this.insertRolePermissions(roleId, dto.permissionIds, now, manager);
-
-      await this.auditService.record(
-        {
-          actorId: actor.id,
-          action: 'ROLE_CREATED',
-          resourceType: 'role',
-          resourceId: roleId,
-          changes: {
-            after: {
+    await runWithUniqueConflict(
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          await manager
+            .createQueryBuilder()
+            .insert()
+            .into('roles')
+            .values({
               id: roleId,
               name,
-              displayName: dto.displayName.trim(),
+              display_name: dto.displayName.trim(),
               description: dto.description?.trim() ?? null,
-              permissionKeys: permissions.map((p) => p.key),
+              is_system: isMysql ? 0 : false,
+              created_at: now,
+              updated_at: now,
+            })
+            .execute();
+
+          await this.insertRolePermissions(roleId, dto.permissionIds, now, manager);
+
+          await this.auditService.record(
+            {
+              actorId: actor.id,
+              action: 'ROLE_CREATED',
+              resourceType: 'role',
+              resourceId: roleId,
+              changes: {
+                after: {
+                  id: roleId,
+                  name,
+                  displayName: dto.displayName.trim(),
+                  description: dto.description?.trim() ?? null,
+                  permissionKeys: permissions.map((p) => p.key),
+                },
+              },
+              ipAddress: meta.ipAddress,
+              userAgent: meta.userAgent,
+              requestId: meta.requestId,
             },
-          },
-          ipAddress: meta.ipAddress,
-          userAgent: meta.userAgent,
-          requestId: meta.requestId,
-        },
-        manager,
-      );
-    });
+            manager,
+          );
+        }),
+      'i18n:errors.roleNameAlreadyExists',
+    );
 
     return this.findOne(roleId);
   }
@@ -331,59 +338,63 @@ export class RolesService {
           ? null
           : dto.description.trim();
 
-    await this.dataSource.transaction(async (manager) => {
-      await manager
-        .createQueryBuilder()
-        .update('roles')
-        .set({
-          name: updatedName,
-          display_name: updatedDisplayName,
-          description: updatedDescription,
-          updated_at: now,
-        })
-        .where('id = :id', { id })
-        .execute();
-
-      if (dto.permissionIds !== undefined) {
-        await manager
-          .createQueryBuilder()
-          .delete()
-          .from('role_permissions')
-          .where('role_id = :roleId', { roleId: id })
-          .execute();
-
-        await this.insertRolePermissions(id, dto.permissionIds, now, manager);
-      }
-
-      await this.auditService.record(
-        {
-          actorId: actor.id,
-          action: 'ROLE_UPDATED',
-          resourceType: 'role',
-          resourceId: id,
-          changes: {
-            before: {
-              name: before.name,
-              displayName: before.displayName,
-              description: before.description,
-              permissionKeys: before.permissions.map((p) => p.key),
-            },
-            after: {
+    await runWithUniqueConflict(
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          await manager
+            .createQueryBuilder()
+            .update('roles')
+            .set({
               name: updatedName,
-              displayName: updatedDisplayName,
+              display_name: updatedDisplayName,
               description: updatedDescription,
-              permissionKeys: (nextPermissions ?? before.permissions).map(
-                (p) => p.key,
-              ),
+              updated_at: now,
+            })
+            .where('id = :id', { id })
+            .execute();
+
+          if (dto.permissionIds !== undefined) {
+            await manager
+              .createQueryBuilder()
+              .delete()
+              .from('role_permissions')
+              .where('role_id = :roleId', { roleId: id })
+              .execute();
+
+            await this.insertRolePermissions(id, dto.permissionIds, now, manager);
+          }
+
+          await this.auditService.record(
+            {
+              actorId: actor.id,
+              action: 'ROLE_UPDATED',
+              resourceType: 'role',
+              resourceId: id,
+              changes: {
+                before: {
+                  name: before.name,
+                  displayName: before.displayName,
+                  description: before.description,
+                  permissionKeys: before.permissions.map((p) => p.key),
+                },
+                after: {
+                  name: updatedName,
+                  displayName: updatedDisplayName,
+                  description: updatedDescription,
+                  permissionKeys: (nextPermissions ?? before.permissions).map(
+                    (p) => p.key,
+                  ),
+                },
+              },
+              ipAddress: meta.ipAddress,
+              userAgent: meta.userAgent,
+              requestId: meta.requestId,
             },
-          },
-          ipAddress: meta.ipAddress,
-          userAgent: meta.userAgent,
-          requestId: meta.requestId,
-        },
-        manager,
-      );
-    });
+            manager,
+          );
+        }),
+      'i18n:errors.roleNameAlreadyExists',
+    );
 
     return this.findOne(id);
   }

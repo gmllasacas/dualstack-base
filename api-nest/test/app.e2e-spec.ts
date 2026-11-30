@@ -46,6 +46,7 @@ describe('Core Infrastructure (e2e)', () => {
         .get('/api/v1/health')
         .expect(200);
 
+      expect(res.headers['x-frame-options']).toBe('DENY');
       expect(res.headers['x-request-id']).toBeDefined();
       expect(isValidUuid(res.headers['x-request-id'])).toBe(true);
       expect(res.body).toMatchObject({

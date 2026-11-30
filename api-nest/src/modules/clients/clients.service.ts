@@ -13,7 +13,10 @@ import {
 } from '../../common/utils/pagination.util.js';
 import type { RequestMetadata } from '../../common/utils/request-context.util.js';
 import { buildLiberatedEmail } from '../../common/utils/soft-delete.util.js';
-import { escapeLikePattern } from '../../common/utils/sql.util.js';
+import {
+  escapeLikePattern,
+  runWithUniqueConflict,
+} from '../../common/utils/sql.util.js';
 import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/types/auth.types.js';
@@ -125,7 +128,7 @@ export class ClientsService {
     if (query.search?.trim()) {
       const pattern = `%${escapeLikePattern(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
-        "(LOWER(c.name) LIKE :pattern OR LOWER(c.email) LIKE :pattern OR LOWER(COALESCE(c.company, '')) LIKE :pattern)",
+        "(LOWER(c.name) LIKE :pattern ESCAPE '!' OR LOWER(c.email) LIKE :pattern ESCAPE '!' OR LOWER(COALESCE(c.company, '')) LIKE :pattern ESCAPE '!')",
         { pattern },
       );
     }
@@ -192,49 +195,53 @@ export class ClientsService {
     const company = normalizeNullableText(dto.company, null);
     const notes = normalizeNullableText(dto.notes, null);
 
-    await this.dataSource.transaction(async (manager) => {
-      await manager
-        .createQueryBuilder()
-        .insert()
-        .into('clients')
-        .values({
-          id: clientId,
-          name,
-          email,
-          phone,
-          company,
-          status_id: status.id,
-          notes,
-          created_by: actor.id,
-          created_at: now,
-          updated_at: now,
-        })
-        .execute();
-
-      await this.auditService.record(
-        {
-          actorId: actor.id,
-          action: 'CLIENT_CREATED',
-          resourceType: 'client',
-          resourceId: clientId,
-          changes: {
-            after: {
+    await runWithUniqueConflict(
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          await manager
+            .createQueryBuilder()
+            .insert()
+            .into('clients')
+            .values({
               id: clientId,
               name,
               email,
               phone,
               company,
-              status: status.code,
+              status_id: status.id,
               notes,
+              created_by: actor.id,
+              created_at: now,
+              updated_at: now,
+            })
+            .execute();
+
+          await this.auditService.record(
+            {
+              actorId: actor.id,
+              action: 'CLIENT_CREATED',
+              resourceType: 'client',
+              resourceId: clientId,
+              changes: {
+                after: {
+                  id: clientId,
+                  name,
+                  email,
+                  phone,
+                  company,
+                  status: status.code,
+                  notes,
+                },
+              },
+              ipAddress: meta.ipAddress,
+              userAgent: meta.userAgent,
+              requestId: meta.requestId,
             },
-          },
-          ipAddress: meta.ipAddress,
-          userAgent: meta.userAgent,
-          requestId: meta.requestId,
-        },
-        manager,
-      );
-    });
+            manager,
+          );
+        }),
+      'i18n:errors.emailAlreadyExists',
+    );
 
     return this.findOne(clientId);
   }
@@ -268,57 +275,61 @@ export class ClientsService {
     const nextNotes = normalizeNullableText(dto.notes, before.notes);
     const nextStatus = resolvedStatus?.code ?? before.status;
 
-    await this.dataSource.transaction(async (manager) => {
-      const updateSet: Record<string, unknown> = {
-        name: nextName,
-        email: nextEmail,
-        phone: nextPhone,
-        company: nextCompany,
-        notes: nextNotes,
-        updated_at: now,
-      };
-      if (resolvedStatus) {
-        updateSet.status_id = resolvedStatus.id;
-      }
+    await runWithUniqueConflict(
+      () =>
+        this.dataSource.transaction(async (manager) => {
+          const updateSet: Record<string, unknown> = {
+            name: nextName,
+            email: nextEmail,
+            phone: nextPhone,
+            company: nextCompany,
+            notes: nextNotes,
+            updated_at: now,
+          };
+          if (resolvedStatus) {
+            updateSet.status_id = resolvedStatus.id;
+          }
 
-      await manager
-        .createQueryBuilder()
-        .update('clients')
-        .set(updateSet)
-        .where('id = :id AND deleted_at IS NULL', { id })
-        .execute();
+          await manager
+            .createQueryBuilder()
+            .update('clients')
+            .set(updateSet)
+            .where('id = :id AND deleted_at IS NULL', { id })
+            .execute();
 
-      await this.auditService.record(
-        {
-          actorId: actor.id,
-          action: 'CLIENT_UPDATED',
-          resourceType: 'client',
-          resourceId: id,
-          changes: {
-            before: {
-              name: before.name,
-              email: before.email,
-              phone: before.phone,
-              company: before.company,
-              status: before.status,
-              notes: before.notes,
+          await this.auditService.record(
+            {
+              actorId: actor.id,
+              action: 'CLIENT_UPDATED',
+              resourceType: 'client',
+              resourceId: id,
+              changes: {
+                before: {
+                  name: before.name,
+                  email: before.email,
+                  phone: before.phone,
+                  company: before.company,
+                  status: before.status,
+                  notes: before.notes,
+                },
+                after: {
+                  name: nextName,
+                  email: nextEmail,
+                  phone: nextPhone,
+                  company: nextCompany,
+                  status: nextStatus,
+                  notes: nextNotes,
+                },
+              },
+              ipAddress: meta.ipAddress,
+              userAgent: meta.userAgent,
+              requestId: meta.requestId,
             },
-            after: {
-              name: nextName,
-              email: nextEmail,
-              phone: nextPhone,
-              company: nextCompany,
-              status: nextStatus,
-              notes: nextNotes,
-            },
-          },
-          ipAddress: meta.ipAddress,
-          userAgent: meta.userAgent,
-          requestId: meta.requestId,
-        },
-        manager,
-      );
-    });
+            manager,
+          );
+        }),
+      'i18n:errors.emailAlreadyExists',
+    );
 
     return this.findOne(id);
   }
