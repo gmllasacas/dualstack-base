@@ -3,6 +3,9 @@
 namespace App\Providers;
 
 use Dedoc\Scramble\Scramble;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -21,6 +24,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        RateLimiter::for('auth-login', static function (Request $request): Limit {
+            return Limit::perMinute(10)->by($request->ip() ?? 'unknown');
+        });
+
+        RateLimiter::for('auth-refresh', static function (Request $request): Limit {
+            return Limit::perMinute(20)->by($request->ip() ?? 'unknown');
+        });
+
+        RateLimiter::for('reports-export', static function (Request $request): Limit {
+            $userId = $request->attributes->get('authUser')?->id;
+
+            return Limit::perMinute(10)->by((string) ($userId ?? $request->ip() ?? 'unknown'));
+        });
     }
 }

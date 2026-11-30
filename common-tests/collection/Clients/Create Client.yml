@@ -13,8 +13,8 @@ http:
     type: json
     data: |-
       {
-        "name": "Acme Corp",
-        "email": "contact@acme.example",
+        "name": "Acme Corp 2",
+        "email": "contact2@acme.example",
         "phone": "+1-555-0100",
         "company": "Acme Holdings",
         "status": "active",

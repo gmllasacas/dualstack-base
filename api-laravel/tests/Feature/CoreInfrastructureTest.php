@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
-use Database\Seeders\StatusSeeder;
+use App\Models\User;
+use App\Services\AuthService;
+use App\Services\JwtService;
+use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -71,12 +74,18 @@ class CoreInfrastructureTest extends TestCase
             ->assertHeaderMissing('Access-Control-Allow-Origin');
     }
 
-    public function test_statuses_endpoint_validation_db_query_and_localization(): void
+    public function test_statuses_endpoint_requires_auth_validates_and_localizes(): void
     {
-        $this->seed(StatusSeeder::class);
+        $this->seed(DatabaseSeeder::class);
+        $this->getJson('/api/v1/statuses')->assertStatus(401);
+
+        $admin = User::query()->where('email', 'admin@example.com')->firstOrFail();
+        $authUser = app(AuthService::class)->loadAuthenticatedUser($admin->id);
+        $this->assertNotNull($authUser);
+        $token = app(JwtService::class)->issueAccessToken($authUser);
 
         try {
-            $filtered = $this->getJson('/api/v1/statuses?entityType=user');
+            $filtered = $this->withToken($token)->getJson('/api/v1/statuses?entityType=user');
             $filtered->assertOk()
                 ->assertJsonCount(3, 'data')
                 ->assertJsonPath('data.0.entityType', 'user')
@@ -85,13 +94,13 @@ class CoreInfrastructureTest extends TestCase
                 ->assertJsonPath('data.0.isDefault', true);
 
             app()->setLocale('es');
-            $spanish = $this->getJson('/api/v1/statuses?entityType=user');
+            $spanish = $this->withToken($token)->getJson('/api/v1/statuses?entityType=user');
             $spanish->assertOk()
                 ->assertJsonPath('data.0.label', 'Activo')
                 ->assertJsonPath('data.1.label', 'Inactivo')
                 ->assertJsonPath('data.2.label', 'Suspendido');
 
-            $invalid = $this->getJson('/api/v1/statuses?entityType=unknown');
+            $invalid = $this->withToken($token)->getJson('/api/v1/statuses?entityType=unknown');
             $invalid->assertStatus(422)
                 ->assertJsonPath('error.code', 'VALIDATION_ERROR')
                 ->assertJsonPath('error.details.0.field', 'entityType')

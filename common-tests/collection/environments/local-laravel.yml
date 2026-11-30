@@ -2,32 +2,21 @@ name: local-laravel
 variables:
   - name: rootUrl
     value: http://localhost:8000
-    type: string
   - name: baseUrl
     value: http://localhost:8000/api/v1
-    type: string
   - name: origin
     value: http://localhost:3000
-    type: string
   - name: adminEmail
     value: admin@example.com
-    type: string
   - name: adminPassword
     value: ChangeMe12345!
-    type: string
-  - name: accessToken
-    value: ""
-    type: string
-    secret: true
+  - secret: true
+    name: accessToken
   - name: roleId
     value: ""
-    type: string
   - name: userId
     value: ""
-    type: string
   - name: permissionId
     value: ""
-    type: string
   - name: clientId
-    value: ""
-    type: string
+    value: 01a22e61-fc07-72d0-9ae4-a0dbe9393977

@@ -1,7 +1,10 @@
 <?php
 
 use App\Exceptions\ExceptionRenderer;
+use App\Http\Middleware\CsrfOriginMiddleware;
+use App\Http\Middleware\JwtAuthMiddleware;
 use App\Http\Middleware\RequestIdMiddleware;
+use App\Http\Middleware\RequirePermissionMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Http\Middleware\TrustProxies as AppTrustProxies;
 use Illuminate\Foundation\Application;
@@ -22,6 +25,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->replace(TrustProxies::class, AppTrustProxies::class);
         $middleware->prepend(RequestIdMiddleware::class);
         $middleware->append(SecurityHeadersMiddleware::class);
+        $middleware->alias([
+            'jwt.auth' => JwtAuthMiddleware::class,
+            'permission' => RequirePermissionMiddleware::class,
+            'csrf.origin' => CsrfOriginMiddleware::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
