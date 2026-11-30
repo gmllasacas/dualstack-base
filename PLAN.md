@@ -174,10 +174,10 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 
 ### 2.1 Scaffold & Core Infrastructure
 - [x] Scaffold official skeleton: `laravel new api-laravel` (PHP 8.2+, headless API configuration with `routes/api.php` enabled).
-- [ ] Install packages:
-  - `firebase/php-jwt` (for exact `HS256` JWT parity with NestJS) — installed (`^7.2`)
-  - `dedoc/scramble` (or `darkaonline/l5-swagger`) serving OpenAPI JSON at `/api/docs-json` when `SWAGGER_ENABLED=true` — installed (`^0.13.55`) & configured
-  - `maatwebsite/excel` (CSV/XLSX) and `barryvdh/laravel-dompdf` (PDF, configured with `isRemoteEnabled => false`) for exports — `barryvdh/laravel-dompdf` (`^3.1`, `enable_remote => false`) & `predis/predis` (`^3.8`) installed; `maatwebsite/excel` pending host PHP `ext-zip` enablement
+- [x] Install packages:
+  - `firebase/php-jwt` (for exact `HS256` JWT parity with NestJS)
+  - `dedoc/scramble` (or `darkaonline/l5-swagger`) serving OpenAPI JSON at `/api/docs-json` when `SWAGGER_ENABLED=true`
+  - `maatwebsite/excel` (CSV/XLSX) and `barryvdh/laravel-dompdf` (PDF, configured with `isRemoteEnabled => false`) for exports (plus `predis/predis` for Redis queues/cache)
 - [x] *Architecture note:* Use clean Eloquent models directly mapped to the `CONTRACT.md` tables (`roles`, `permissions`, `role_permissions`, `user_roles`, `audit_logs`) instead of default polymorphic Spatie table schemas, guaranteeing 100% SQL parity with `api-nest/`.
 - [x] Implement cross-cutting infrastructure:
   - `SecurityHeadersMiddleware` (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Strict-Transport-Security` in HTTPS).
@@ -188,9 +188,9 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `GET /api/v1/health` (minimal in production unless `HEALTH_DETAILS=true`), and `GET /api/v1/statuses` returning seeded status metadata.
 
 ### 2.2 Parallel Migrations & Seeding (`api-laravel/`)
-- [ ] Write Laravel migrations producing the exact same 10 tables (`statuses` first, including `users.token_version`), column types, indexes, and foreign keys as `api-nest/` for both `pgsql` and `mysql` connections.
-- [ ] Configure `HasVersion7Uuids` (Laravel 11+ native UUID v7 trait / `Str::uuid7()`) across all models.
-- [ ] Create idempotent seeders (`php artisan db:seed`) matching the 9 `statuses`, 15 permissions, `super_admin` + `viewer` roles, and admin user (`bcrypt` cost `10`–`12`).
+- [x] Write Laravel migrations producing the exact same 10 tables (`statuses` first, including `users.token_version`), column types, indexes, and foreign keys as `api-nest/` for both `pgsql` and `mysql` connections.
+- [x] Configure `HasVersion7Uuids` (Laravel 11+ native UUID v7 trait / `Str::uuid7()`) across all models.
+- [x] Create idempotent seeders (`php artisan db:seed`) matching the 9 `statuses`, 15 permissions, `super_admin` + `viewer` roles, and admin user (`bcrypt` cost `10`–`12`).
 
 ### 2.3 Auth, RBAC, Users, Clients, Audit & Reports Parity
 - [ ] **Auth:** Implement `JwtService` (`firebase/php-jwt` pinned to `HS256`, `iss`/`aud`/`tv` claims), `JwtAuthMiddleware`, `CsrfOriginMiddleware` (`Origin`/`Referer` + `X-Requested-With: fetch`), dummy `bcrypt` timing protection, `refresh_tokens` rotation + `family_id` reuse detection, `token_version` invalidation, password policy (`10`–`72` bytes), and `HttpOnly` `refresh_token` cookie (`Path=/api/v1/auth`).

@@ -26,4 +26,8 @@ return [
         'same_site' => env('COOKIE_SAME_SITE', 'lax'),
         'domain' => env('COOKIE_DOMAIN') ?: null,
     ],
+    'seed_admin' => [
+        'email' => env('SEED_ADMIN_EMAIL', 'admin@example.com'),
+        'password' => env('SEED_ADMIN_PASSWORD', 'ChangeMe123!Strong'),
+    ],
 ];

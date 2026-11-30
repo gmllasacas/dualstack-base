@@ -2,14 +2,16 @@
 
 namespace Tests\Feature;
 
-use Illuminate\Database\Schema\Blueprint;
+use Database\Seeders\StatusSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class CoreInfrastructureTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_health_minimal_and_detailed_responses(): void
     {
         config(['contract.health_details' => false]);
@@ -71,51 +73,12 @@ class CoreInfrastructureTest extends TestCase
 
     public function test_statuses_endpoint_validation_db_query_and_localization(): void
     {
-        Schema::dropIfExists('statuses');
-        Schema::create('statuses', function (Blueprint $table): void {
-            $table->uuid('id')->primary();
-            $table->string('entity_type', 50);
-            $table->string('code', 50);
-            $table->string('label', 100);
-            $table->string('description', 255)->nullable();
-            $table->integer('sort_order');
-            $table->boolean('is_default')->default(false);
-        });
+        $this->seed(StatusSeeder::class);
 
         try {
-            \DB::table('statuses')->insert([
-                [
-                    'id' => '01900000-0000-7000-8000-000000000301',
-                    'entity_type' => 'user',
-                    'code' => 'active',
-                    'label' => 'Active',
-                    'description' => null,
-                    'sort_order' => 1,
-                    'is_default' => true,
-                ],
-                [
-                    'id' => '01900000-0000-7000-8000-000000000302',
-                    'entity_type' => 'user',
-                    'code' => 'suspended',
-                    'label' => 'Suspended',
-                    'description' => null,
-                    'sort_order' => 3,
-                    'is_default' => false,
-                ],
-                [
-                    'id' => '01900000-0000-7000-8000-000000000101',
-                    'entity_type' => 'client',
-                    'code' => 'active',
-                    'label' => 'Active',
-                    'description' => null,
-                    'sort_order' => 1,
-                    'is_default' => true,
-                ],
-            ]);
-
             $filtered = $this->getJson('/api/v1/statuses?entityType=user');
             $filtered->assertOk()
-                ->assertJsonCount(2, 'data')
+                ->assertJsonCount(3, 'data')
                 ->assertJsonPath('data.0.entityType', 'user')
                 ->assertJsonPath('data.0.code', 'active')
                 ->assertJsonPath('data.0.label', 'Active')
@@ -125,7 +88,8 @@ class CoreInfrastructureTest extends TestCase
             $spanish = $this->getJson('/api/v1/statuses?entityType=user');
             $spanish->assertOk()
                 ->assertJsonPath('data.0.label', 'Activo')
-                ->assertJsonPath('data.1.label', 'Suspendido');
+                ->assertJsonPath('data.1.label', 'Inactivo')
+                ->assertJsonPath('data.2.label', 'Suspendido');
 
             $invalid = $this->getJson('/api/v1/statuses?entityType=unknown');
             $invalid->assertStatus(422)
@@ -134,7 +98,6 @@ class CoreInfrastructureTest extends TestCase
                 ->assertJsonPath('meta.statusCode', 422);
         } finally {
             app()->setLocale('en');
-            Schema::dropIfExists('statuses');
         }
     }
 
