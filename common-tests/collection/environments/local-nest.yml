@@ -18,3 +18,5 @@ variables:
     value: 01a22965-a848-740e-8637-77af85259e31
   - name: permissionId
     value: ""
+  - name: clientId
+    value: 01a229ef-f69d-73e9-bc1b-e8dcfccdae14

@@ -1,0 +1,33 @@
+info:
+  name: Update Client
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/clients/:id"
+  headers:
+    - name: Content-Type
+      value: application/json
+  params:
+    - name: id
+      value: "{{clientId}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "company": "Acme Global Holdings",
+        "status": "inactive",
+        "notes": "Updated notes"
+      }
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -1,15 +1,11 @@
-import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { AppModule } from '../src/app.module.js';
-import { configureApp } from '../src/app.setup.js';
-import { validateEnv } from '../src/config/env.validation.js';
 import { createDataSourceOptions } from '../src/database/data-source.js';
 import {
+  bootE2eApp,
   buildTestRawEnv,
-  resetAndSeedTestDatabase,
+  resetAndSeedTestRows,
   TEST_ALLOWED_ORIGIN,
 } from './test-db.js';
 
@@ -35,24 +31,13 @@ describe('RBAC & Users (e2e)', () => {
   let app: NestExpressApplication;
   let rawEnv: Record<string, string>;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     rawEnv = buildTestRawEnv();
-    await resetAndSeedTestDatabase(rawEnv);
-
-    const validatedConfig = validateEnv(rawEnv);
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(ConfigService)
-      .useValue(new ConfigService(validatedConfig))
-      .compile();
-
-    app = moduleFixture.createNestApplication<NestExpressApplication>();
-    configureApp(app);
-    await app.init();
+    await resetAndSeedTestRows(rawEnv);
+    app = await bootE2eApp();
   });
 
-  afterEach(async () => {
+  afterAll(async () => {
     if (app) {
       await app.close();
     }
@@ -104,7 +89,6 @@ describe('RBAC & Users (e2e)', () => {
     const rolesReadId = permissions.find((p) => p.key === 'roles:read')!.id;
     const clientsDeleteId = permissions.find((p) => p.key === 'clients:delete')!.id;
 
-    // Create custom role
     const roleCreateRes = await request(app.getHttpServer())
       .post('/api/v1/roles')
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -118,7 +102,6 @@ describe('RBAC & Users (e2e)', () => {
     const managerRoleId = roleCreateRes.body.data.id as string;
     expect(roleCreateRes.body.data.isSystem).toBe(false);
 
-    // Duplicate role name -> 409
     await request(app.getHttpServer())
       .post('/api/v1/roles')
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -129,7 +112,6 @@ describe('RBAC & Users (e2e)', () => {
       })
       .expect(409);
 
-    // Create limited user with user_manager role
     const limitedUserRes = await request(app.getHttpServer())
       .post('/api/v1/users')
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -145,7 +127,6 @@ describe('RBAC & Users (e2e)', () => {
 
     const managerAuth = await login('manager@example.com', 'ManagerPassword123!');
 
-    // Limited user cannot access clients:read -> 403 FORBIDDEN
     await request(app.getHttpServer())
       .get('/api/v1/users/' + limitedUserId)
       .set('Authorization', `Bearer ${managerAuth.accessToken}`)
@@ -156,7 +137,6 @@ describe('RBAC & Users (e2e)', () => {
       .set('Authorization', `Bearer ${managerAuth.accessToken}`)
       .expect(403);
 
-    // Limited user cannot grant clients:delete which they do not hold -> 403
     await request(app.getHttpServer())
       .post('/api/v1/roles')
       .set('Authorization', `Bearer ${managerAuth.accessToken}`)
@@ -167,7 +147,6 @@ describe('RBAC & Users (e2e)', () => {
       })
       .expect(403);
 
-    // System super_admin role cannot be modified by non-super_admin (403) or renamed/deleted (409)
     const rolesList = await request(app.getHttpServer())
       .get('/api/v1/roles?search=super_admin')
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -197,13 +176,11 @@ describe('RBAC & Users (e2e)', () => {
       .set('Authorization', `Bearer ${admin.accessToken}`)
       .expect(409);
 
-    // Role assigned to active user cannot be deleted -> 409
     await request(app.getHttpServer())
       .delete(`/api/v1/roles/${managerRoleId}`)
       .set('Authorization', `Bearer ${admin.accessToken}`)
       .expect(409);
 
-    // Unassign role, then delete role succeeds
     await request(app.getHttpServer())
       .put(`/api/v1/users/${limitedUserId}/roles`)
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -224,13 +201,11 @@ describe('RBAC & Users (e2e)', () => {
   it('supports users CRUD, wildcard-escaped search, session revocation, self-guards, and email liberation', async () => {
     const admin = await login('admin@example.com', 'ChangeMe12345!');
 
-    // Invalid UUID param -> 400 BAD_REQUEST
     await request(app.getHttpServer())
       .get('/api/v1/users/not-a-uuid')
       .set('Authorization', `Bearer ${admin.accessToken}`)
       .expect(400);
 
-    // Invalid status code for user entity -> 422 VALIDATION_ERROR
     await request(app.getHttpServer())
       .post('/api/v1/users')
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -243,7 +218,6 @@ describe('RBAC & Users (e2e)', () => {
       })
       .expect(422);
 
-    // Create user with literal % in firstName to test LIKE wildcard escaping
     const userRes = await request(app.getHttpServer())
       .post('/api/v1/users')
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -257,7 +231,6 @@ describe('RBAC & Users (e2e)', () => {
     const createdUserId = userRes.body.data.id as string;
     expect(userRes.body.data.passwordHash).toBeUndefined();
 
-    // Also create another user without %
     await request(app.getHttpServer())
       .post('/api/v1/users')
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -269,7 +242,6 @@ describe('RBAC & Users (e2e)', () => {
       })
       .expect(201);
 
-    // Search for literal "%" matches only 100%Real, not all users
     const searchRes = await request(app.getHttpServer())
       .get('/api/v1/users?search=%25')
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -277,7 +249,6 @@ describe('RBAC & Users (e2e)', () => {
     expect(searchRes.body.data).toHaveLength(1);
     expect(searchRes.body.data[0].email).toBe('100percent@example.com');
 
-    // Self-guards on admin
     await request(app.getHttpServer())
       .patch(`/api/v1/users/${admin.user.id}`)
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -295,7 +266,6 @@ describe('RBAC & Users (e2e)', () => {
       .set('Authorization', `Bearer ${admin.accessToken}`)
       .expect(409);
 
-    // Log in as created user, then deactivate them -> access & refresh immediately revoked
     const userAuth = await login('100percent@example.com', 'StrongPassword123!');
 
     await request(app.getHttpServer())
@@ -316,7 +286,6 @@ describe('RBAC & Users (e2e)', () => {
       .set('Cookie', `refresh_token=${userAuth.refreshToken}`)
       .expect(401);
 
-    // Soft-delete user -> hidden from API, email liberated, original email preserved in audit_logs
     await request(app.getHttpServer())
       .delete(`/api/v1/users/${createdUserId}`)
       .set('Authorization', `Bearer ${admin.accessToken}`)
@@ -327,7 +296,6 @@ describe('RBAC & Users (e2e)', () => {
       .set('Authorization', `Bearer ${admin.accessToken}`)
       .expect(404);
 
-    // Re-creating with the exact same email succeeds!
     const recreated = await request(app.getHttpServer())
       .post('/api/v1/users')
       .set('Authorization', `Bearer ${admin.accessToken}`)

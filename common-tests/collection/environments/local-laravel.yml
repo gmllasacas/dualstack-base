@@ -28,3 +28,6 @@ variables:
   - name: permissionId
     value: ""
     type: string
+  - name: clientId
+    value: ""
+    type: string

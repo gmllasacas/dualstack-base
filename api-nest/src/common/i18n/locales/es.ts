@@ -28,6 +28,7 @@ export const esMessages: LocaleMessages = {
     cannotDeleteSelf: 'No puede eliminar su propia cuenta.',
     userNotFound: 'Usuario no encontrado.',
     roleNotFound: 'Rol no encontrado.',
+    clientNotFound: 'Cliente no encontrado.',
   },
   validation: {
     invalidEntityType: 'entityType debe ser uno de: user, client, report_export',

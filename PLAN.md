@@ -134,13 +134,13 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] Update `common-tests/collection/` (`Roles & Permissions/` and `Users/` endpoints).
 
 ### 1.5 Clients Module (`src/modules/clients/` — Reference CRUD Blueprint)
-- [ ] Create clean, self-contained module structure (`clients.module.ts`, `clients.controller.ts`, `clients.service.ts`, `entities/client.entity.ts`, `dto/`) intended as the copy-paste template for future domain modules.
-- [ ] Implement endpoints (`clients:read`, `clients:create`, `clients:update`, `clients:delete`) strictly filtering `deleted_at IS NULL` and resolving `status` code <-> `status_id` (`entity_type = 'client'`):
+- [x] Create clean, self-contained module structure (`clients.module.ts`, `clients.controller.ts`, `clients.service.ts`, `entities/client.entity.ts`, `dto/`) intended as the copy-paste template for future domain modules.
+- [x] Implement endpoints (`clients:read`, `clients:create`, `clients:update`, `clients:delete`) strictly filtering `deleted_at IS NULL` and resolving `status` code <-> `status_id` (`entity_type = 'client'`):
   - `GET /api/v1/clients` (pagination, `search` across `name`/`email`/`company`, `status` filter, allowlisted `sortBy`, `createdBy` summary)
   - `GET /api/v1/clients/:id` (`404` if soft-deleted), `POST /api/v1/clients` (`409 CONFLICT` on duplicate email), `PATCH /api/v1/clients/:id`
   - `DELETE /api/v1/clients/:id`: soft-delete (`deleted_at = NOW()`) and overwrite `email` to `<original_email>.delete.<epoch_ms>` to liberate the email.
-  - Wire `CLIENT_CREATED`, `CLIENT_UPDATED` (`before`/`after` diff), and `CLIENT_DELETED` (preserving original email in `changes.before.email`) into `audit_logs` once AuditService is added in Step 1.6 (or via shared Audit helper).
-- [ ] Update `common-tests/collection/` (`Clients/` endpoints).
+  - Wire `CLIENT_CREATED`, `CLIENT_UPDATED` (`before`/`after` diff), and `CLIENT_DELETED` (preserving original email in `changes.before.email`) into `audit_logs` via `AuditService`.
+- [x] Update `common-tests/collection/` (`Clients/` endpoints).
 
 ### 1.6 Audit Module (`src/modules/audit/`)
 - [ ] `AuditService.record(...)`:

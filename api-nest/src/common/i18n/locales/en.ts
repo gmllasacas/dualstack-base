@@ -26,6 +26,7 @@ export const enMessages = {
     cannotDeleteSelf: 'You cannot delete your own account.',
     userNotFound: 'User not found.',
     roleNotFound: 'Role not found.',
+    clientNotFound: 'Client not found.',
   },
   validation: {
     invalidEntityType: 'entityType must be one of: user, client, report_export',

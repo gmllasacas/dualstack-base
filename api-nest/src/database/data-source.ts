@@ -6,8 +6,14 @@ import { validateEnv } from '../config/env.validation.js';
 import { MIGRATIONS } from './migrations/index.js';
 
 export function loadLocalEnvFile(): void {
-  const envPath = path.resolve(process.cwd(), '.env');
-  if (!fs.existsSync(envPath)) {
+  const candidates =
+    process.env.NODE_ENV === 'test'
+      ? ['.env.test', '.env.test.example']
+      : ['.env'];
+  const envPath = candidates
+    .map((filename) => path.resolve(process.cwd(), filename))
+    .find((candidatePath) => fs.existsSync(candidatePath));
+  if (!envPath) {
     return;
   }
   const parsed = parseEnv(fs.readFileSync(envPath, 'utf8'));

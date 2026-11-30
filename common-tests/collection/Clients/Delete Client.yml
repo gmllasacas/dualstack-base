@@ -1,0 +1,19 @@
+info:
+  name: Delete Client
+  type: http
+  seq: 5
+http:
+  method: DELETE
+  url: "{{baseUrl}}/clients/:id"
+  params:
+    - name: id
+      value: "{{clientId}}"
+      type: path
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

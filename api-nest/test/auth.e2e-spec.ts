@@ -1,17 +1,15 @@
-import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { AppModule } from '../src/app.module.js';
-import { configureApp } from '../src/app.setup.js';
+import { generateUuidV7 } from '../src/common/utils/uuid.util.js';
 import { createDataSourceOptions } from '../src/database/data-source.js';
 import {
+  bootE2eApp,
   buildTestRawEnv,
-  resetAndSeedTestDatabase,
+  resetAndSeedTestRows,
   TEST_ALLOWED_ORIGIN,
 } from './test-db.js';
-import { validateEnv } from '../src/config/env.validation.js';
 
 function extractCookieValue(
   setCookieHeaders: string[] | string | undefined,
@@ -35,24 +33,13 @@ describe('Auth & Session (e2e)', () => {
   let app: NestExpressApplication;
   let rawEnv: Record<string, string>;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     rawEnv = buildTestRawEnv();
-    await resetAndSeedTestDatabase(rawEnv);
-
-    const validatedConfig = validateEnv(rawEnv);
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(ConfigService)
-      .useValue(new ConfigService(validatedConfig))
-      .compile();
-
-    app = moduleFixture.createNestApplication<NestExpressApplication>();
-    configureApp(app);
-    await app.init();
+    await resetAndSeedTestRows(rawEnv);
+    app = await bootE2eApp();
   });
 
-  afterEach(async () => {
+  afterAll(async () => {
     if (app) {
       await app.close();
     }
@@ -98,31 +85,20 @@ describe('Auth & Session (e2e)', () => {
   });
 
   it('returns 401 TOKEN_EXPIRED for expired JWTs and 401 UNAUTHORIZED for alg=none', async () => {
-    // Re-boot with 1s TTL to test real TOKEN_EXPIRED behavior
-    await app.close();
-    const shortEnv = validateEnv({ ...rawEnv, JWT_ACCESS_TTL: '1' });
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    })
-      .overrideProvider(ConfigService)
-      .useValue(new ConfigService(shortEnv))
-      .compile();
-
-    app = moduleFixture.createNestApplication<NestExpressApplication>();
-    configureApp(app);
-    await app.init();
-
-    const loginRes = await request(app.getHttpServer())
-      .post('/api/v1/auth/login')
-      .send({ email: 'admin@example.com', password: 'ChangeMe12345!' })
-      .expect(200);
-    const shortToken = loginRes.body.data.accessToken as string;
-
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const jwtService = app.get(JwtService);
+    const expiredToken = await jwtService.signAsync(
+      {
+        sub: generateUuidV7(),
+        email: 'admin@example.com',
+        jti: generateUuidV7(),
+        tv: 1,
+      },
+      { expiresIn: '-10s' },
+    );
 
     const expiredRes = await request(app.getHttpServer())
       .get('/api/v1/auth/me')
-      .set('Authorization', `Bearer ${shortToken}`)
+      .set('Authorization', `Bearer ${expiredToken}`)
       .expect(401);
     expect(expiredRes.body.error.code).toBe('TOKEN_EXPIRED');
 
@@ -152,13 +128,11 @@ describe('Auth & Session (e2e)', () => {
     );
     expect(firstRefresh).toBeTruthy();
 
-    // Missing CSRF header/origin -> 403 FORBIDDEN
     await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
       .set('Cookie', `refresh_token=${firstRefresh}`)
       .expect(403);
 
-    // Valid CSRF headers -> rotates token
     const refreshRes = await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
       .set('Origin', TEST_ALLOWED_ORIGIN)
@@ -174,7 +148,6 @@ describe('Auth & Session (e2e)', () => {
     expect(secondRefresh).not.toBe(firstRefresh);
     expect(refreshRes.body.data.accessToken).toBeTruthy();
 
-    // Reuse of already-rotated firstRefresh -> 401 + revokes entire family
     const reuseRes = await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
       .set('Origin', TEST_ALLOWED_ORIGIN)
@@ -183,7 +156,6 @@ describe('Auth & Session (e2e)', () => {
       .expect(401);
     expect(reuseRes.body.error.code).toBe('UNAUTHORIZED');
 
-    // Now even the rotated secondRefresh must be rejected!
     await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
       .set('Origin', TEST_ALLOWED_ORIGIN)
@@ -215,7 +187,6 @@ describe('Auth & Session (e2e)', () => {
       'refresh_token',
     );
 
-    // Logout increments token_version and revokes refresh cookie
     await request(app.getHttpServer())
       .post('/api/v1/auth/logout')
       .set('Authorization', `Bearer ${token1}`)
@@ -229,7 +200,6 @@ describe('Auth & Session (e2e)', () => {
       .set('Authorization', `Bearer ${token1}`)
       .expect(401);
 
-    // Log in again and change password
     const login2 = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({ email: 'admin@example.com', password: 'ChangeMe12345!' })
@@ -258,7 +228,6 @@ describe('Auth & Session (e2e)', () => {
       })
       .expect(200);
 
-    // Old accessToken and refreshToken must now both fail
     await request(app.getHttpServer())
       .get('/api/v1/auth/me')
       .set('Authorization', `Bearer ${token2}`)
@@ -271,7 +240,6 @@ describe('Auth & Session (e2e)', () => {
       .set('Cookie', `refresh_token=${refresh2}`)
       .expect(401);
 
-    // Login with new password succeeds
     await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({
