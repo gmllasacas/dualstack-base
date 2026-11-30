@@ -173,13 +173,13 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 ## Phase 2 — Backend B: Laravel (`api-laravel/`) & Contract Parity
 
 ### 2.1 Scaffold & Core Infrastructure
-- [ ] Scaffold official skeleton: `laravel new api-laravel` (PHP 8.2+, headless API configuration with `routes/api.php` enabled).
+- [x] Scaffold official skeleton: `laravel new api-laravel` (PHP 8.2+, headless API configuration with `routes/api.php` enabled).
 - [ ] Install packages:
-  - `firebase/php-jwt` (for exact `HS256` JWT parity with NestJS)
-  - `dedoc/scramble` (or `darkaonline/l5-swagger`) serving OpenAPI JSON at `/api/docs-json` when `SWAGGER_ENABLED=true`
-  - `maatwebsite/excel` (CSV/XLSX) and `barryvdh/laravel-dompdf` (PDF, configured with `isRemoteEnabled => false`) for exports
-- [ ] *Architecture note:* Use clean Eloquent models directly mapped to the `CONTRACT.md` tables (`roles`, `permissions`, `role_permissions`, `user_roles`, `audit_logs`) instead of default polymorphic Spatie table schemas, guaranteeing 100% SQL parity with `api-nest/`.
-- [ ] Implement cross-cutting infrastructure:
+  - `firebase/php-jwt` (for exact `HS256` JWT parity with NestJS) — installed (`^7.2`)
+  - `dedoc/scramble` (or `darkaonline/l5-swagger`) serving OpenAPI JSON at `/api/docs-json` when `SWAGGER_ENABLED=true` — installed (`^0.13.55`) & configured
+  - `maatwebsite/excel` (CSV/XLSX) and `barryvdh/laravel-dompdf` (PDF, configured with `isRemoteEnabled => false`) for exports — `barryvdh/laravel-dompdf` (`^3.1`, `enable_remote => false`) & `predis/predis` (`^3.8`) installed; `maatwebsite/excel` pending host PHP `ext-zip` enablement
+- [x] *Architecture note:* Use clean Eloquent models directly mapped to the `CONTRACT.md` tables (`roles`, `permissions`, `role_permissions`, `user_roles`, `audit_logs`) instead of default polymorphic Spatie table schemas, guaranteeing 100% SQL parity with `api-nest/`.
+- [x] Implement cross-cutting infrastructure:
   - `SecurityHeadersMiddleware` (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Strict-Transport-Security` in HTTPS).
   - `TrustProxies` configured via `TRUST_PROXY`, `RequestIdMiddleware` (validate incoming `X-Request-Id` as UUID or generate UUID v7, attach to log context, echo header), and Monolog channels under `STORAGE_LOG_PATH` (`app.log`, `error.log`, `error.reduced.log`) matching `CONTRACT.md`.
   - `ApiResponse` trait / `JsonResource` base returning `camelCase` fields and `{ data, meta: { requestId } }`, plus search wildcard escaping helper.
