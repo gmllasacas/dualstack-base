@@ -143,14 +143,14 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] Update `common-tests/collection/` (`Clients/` endpoints).
 
 ### 1.6 Audit Module (`src/modules/audit/`)
-- [ ] `AuditService.record(...)`:
+- [x] `AuditService.record(...)`:
   - Generates UUID v7, redacts sensitive keys (`password`, `passwordHash`, `accessToken`, `refreshToken`, `secret`) recursively from `changes`/`metadata`.
   - Attaches `actorId`, `ipAddress`, `userAgent`, `requestId` from request context.
   - Append-only entity (no update/delete methods exposed).
-- [ ] Endpoints:
+- [x] Endpoints:
   - `GET /api/v1/audit-logs` (`audit:read`, filters: `actorId`, `action`, `resourceType`, `resourceId`, `from`, `to`)
   - `GET /api/v1/audit-logs/:id` (`audit:read`)
-- [ ] Update `common-tests/collection/` (`Audit/` endpoints).
+- [x] Update `common-tests/collection/` (`Audit/` endpoints).
 
 ### 1.7 Reports & Exports Module (`src/modules/reports/`)
 - [ ] `GET /api/v1/reports/summary` (`reports:read`): enforce `REPORT_MAX_DAYS`, return aggregated counts for active/inactive/suspended users and audit counts grouped by action & day within `[from, to]`.
