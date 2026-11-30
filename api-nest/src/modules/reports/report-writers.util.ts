@@ -8,6 +8,7 @@ const FORMULA_PREFIX_PATTERN = /^[=+\-@\t\r]/;
 export interface ReportFileWriter {
   writeBatch(rows: unknown[][]): Promise<void>;
   finish(): Promise<void>;
+  abort(): Promise<void>;
 }
 
 function stringifyReportValue(value: unknown): string {
@@ -94,6 +95,18 @@ function writeStreamChunk(stream: fs.WriteStream, chunk: string): Promise<void> 
   });
 }
 
+function destroyStreamCleanly(stream: fs.WriteStream): Promise<void> {
+  if (stream.destroyed) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const done = () => resolve();
+    stream.once('close', done);
+    stream.once('error', done);
+    stream.destroy();
+  });
+}
+
 function createCsvWriter(outputPath: string, headers: string[]): ReportFileWriter {
   const stream = fs.createWriteStream(outputPath, { encoding: 'utf8' });
   let headerWritten = false;
@@ -121,6 +134,9 @@ function createCsvWriter(outputPath: string, headers: string[]): ReportFileWrite
         stream.end();
       });
     },
+    async abort(): Promise<void> {
+      await destroyStreamCleanly(stream);
+    },
   };
 }
 
@@ -129,8 +145,9 @@ function createXlsxWriter(
   title: string,
   headers: string[],
 ): ReportFileWriter {
+  const stream = fs.createWriteStream(outputPath);
   const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
-    filename: outputPath,
+    stream,
     useStyles: false,
   });
   const worksheet = workbook.addWorksheet(title.slice(0, 31) || 'Report');
@@ -145,6 +162,9 @@ function createXlsxWriter(
     async finish(): Promise<void> {
       worksheet.commit();
       await workbook.commit();
+    },
+    async abort(): Promise<void> {
+      await destroyStreamCleanly(stream);
     },
   };
 }
@@ -180,6 +200,9 @@ function createPdfWriter(
     async finish(): Promise<void> {
       doc.end();
       await donePromise;
+    },
+    async abort(): Promise<void> {
+      await destroyStreamCleanly(stream);
     },
   };
 }

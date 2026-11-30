@@ -5,7 +5,7 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Job } from 'bullmq';
 import type { AppEnv } from '../../config/env.validation.js';
-import { createReportFileWriter } from './report-writers.util.js';
+import { createReportFileWriter, type ReportFileWriter } from './report-writers.util.js';
 import {
   REPORT_EXPORTS_QUEUE,
   type ReportExportJobPayload,
@@ -67,9 +67,10 @@ export class ReportsProcessor extends WorkerHost {
     const fileName = `report-${exportId}.${spec.format}`;
     const fullPath = path.join(exportDir, fileName);
 
+    let writer: ReportFileWriter | null = null;
     try {
       fs.mkdirSync(exportDir, { recursive: true });
-      const writer = createReportFileWriter(
+      writer = createReportFileWriter(
         spec.format,
         fullPath,
         TITLE_BY_TYPE[spec.type],
@@ -86,6 +87,10 @@ export class ReportsProcessor extends WorkerHost {
       await writer.finish();
       await this.reportsService.markExportCompleted(exportId, fileName, fileName);
     } catch (error) {
+      if (writer) {
+        await writer.abort();
+      }
+      fs.rmSync(fullPath, { force: true });
       const message =
         error instanceof Error ? error.message : 'Export generation failed';
       this.logger.error({ err: error, exportId }, 'Report export failed');

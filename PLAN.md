@@ -165,8 +165,8 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] Update `common-tests/collection/` (`Reports/` endpoints).
 
 ### 1.8 NestJS Verification
-- [ ] Unit tests for auth rotation/reuse detection, `token_version` invalidation, CSRF guard, email liberation (`users` & `clients`), `statuses` validation, RBAC subset/escalation checks, CSV formula sanitization, and audit redaction (in-memory, no DB dependency).
-- [ ] E2E tests (`supertest`, sequential `fileParallelism: false`) configured via `api-nest/.env.test` (falling back to `.env.test.example`) against the isolated `<DB_DATABASE>_test` database — auto-migrating, clearing tables in FK-safe order, and re-seeding canonical data without touching the dev DB — covering all Phase 1 endpoints and negative security cases.
+- [x] Unit tests for auth rotation/reuse detection, `token_version` invalidation, CSRF guard, email liberation (`users` & `clients`), `statuses` validation, RBAC subset/escalation checks, CSV formula sanitization, and audit redaction (in-memory, no DB dependency).
+- [x] E2E tests (`supertest`, sequential `fileParallelism: false`) configured via `api-nest/.env.test` (falling back to `.env.test.example`) against the isolated `<DB_DATABASE>_test` database — auto-migrating, clearing tables in FK-safe order, and re-seeding canonical data without touching the dev DB — covering all Phase 1 endpoints and negative security cases.
 
 ---
 
