@@ -1,3 +1,4 @@
+import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -13,6 +14,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { ReportsModule } from './modules/reports/reports.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
 import { StatusesModule } from './modules/statuses/statuses.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -33,6 +35,21 @@ import { UsersModule } from './modules/users/users.module.js';
       useFactory: (config: ConfigService<AppEnv, true>) => ({
         pinoHttp: buildPinoHttpOptions(config),
       }),
+    }),
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<AppEnv, true>) => {
+        const redisPassword = config.get('REDIS_PASSWORD', { infer: true });
+        const appSlug = config.get('APP_SLUG', { infer: true });
+        return {
+          prefix: `${appSlug}:bull`,
+          connection: {
+            host: config.get('REDIS_HOST', { infer: true }),
+            port: config.get('REDIS_PORT', { infer: true }),
+            ...(redisPassword ? { password: redisPassword } : {}),
+          },
+        };
+      },
     }),
     ThrottlerModule.forRoot([
       {
@@ -72,6 +89,7 @@ import { UsersModule } from './modules/users/users.module.js';
     AuthModule,
     ClientsModule,
     HealthModule,
+    ReportsModule,
     RolesModule,
     StatusesModule,
     UsersModule,

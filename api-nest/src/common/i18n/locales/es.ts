@@ -30,6 +30,9 @@ export const esMessages: LocaleMessages = {
     roleNotFound: 'Rol no encontrado.',
     clientNotFound: 'Cliente no encontrado.',
     auditLogNotFound: 'Registro de auditoría no encontrado.',
+    exportNotFound: 'Exportación de reporte no encontrada.',
+    exportNotCompleted: 'La exportación del reporte aún no está completada.',
+    exportFileMissing: 'El archivo exportado no está disponible en almacenamiento.',
   },
   validation: {
     invalidEntityType: 'entityType debe ser uno de: user, client, report_export',
@@ -37,6 +40,7 @@ export const esMessages: LocaleMessages = {
     invalidRoleIds: 'Uno o más roleIds no existen.',
     invalidPermissionIds: 'Uno o más permissionIds no existen.',
     invalidDateRange: 'to debe ser mayor o igual que from',
+    reportMaxDaysExceeded: 'El rango de fechas no debe superar los {maxDays} días',
     passwordMinLength: 'La contraseña debe tener al menos 10 caracteres',
     passwordMaxBytes: 'La contraseña no debe superar los 72 bytes UTF-8',
     isEmail: '{field} debe ser un correo electrónico válido',

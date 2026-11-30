@@ -153,16 +153,16 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] Update `common-tests/collection/` (`Audit/` endpoints).
 
 ### 1.7 Reports & Exports Module (`src/modules/reports/`)
-- [ ] `GET /api/v1/reports/summary` (`reports:read`): enforce `REPORT_MAX_DAYS`, return aggregated counts for active/inactive/suspended users and audit counts grouped by action & day within `[from, to]`.
-- [ ] `GET /api/v1/reports/exports` (`reports:read`) & `GET /api/v1/reports/exports/:id` (`reports:read`): strictly scoped to `requested_by = currentUser.id`.
-- [ ] `POST /api/v1/reports/exports` (`reports:export`, throttled):
+- [x] `GET /api/v1/reports/summary` (`reports:read`): enforce `REPORT_MAX_DAYS`, return aggregated counts for active/inactive/suspended users and audit counts grouped by action & day within `[from, to]`.
+- [x] `GET /api/v1/reports/exports` (`reports:read`) & `GET /api/v1/reports/exports/:id` (`reports:read`): strictly scoped to `requested_by = currentUser.id`.
+- [x] `POST /api/v1/reports/exports` (`reports:export`, throttled):
   - Enforce cross-module permissions (`users:read` for `users_summary`, `audit:read` for `audit_logs`) and `REPORT_MAX_DAYS`.
   - Insert `report_exports` (`status_id` -> `report_export`/`pending`, UUID v7), enqueue BullMQ job, return `202 Accepted`, log `REPORT_EXPORT_REQUESTED`.
-- [ ] BullMQ worker processor:
+- [x] BullMQ worker processor:
   - Transition `status_id` (`processing` -> `completed` / `failed`), stream/chunk up to `REPORT_MAX_ROWS`, neutralize CSV/XLSX formula prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`), escape PDF templates, write to private `STORAGE_EXPORT_PATH`, update `file_path`, `file_name`, `completed_at` (or `error_message`).
-- [ ] `GET /api/v1/reports/exports/:id/download` (`reports:export`):
+- [x] `GET /api/v1/reports/exports/:id/download` (`reports:export`):
   - Verify `requested_by === currentUser.id`, `status === 'completed'` (else `409 CONFLICT`), and canonical path containment inside `STORAGE_EXPORT_PATH`; stream file with attachment headers; log `REPORT_EXPORT_DOWNLOADED`.
-- [ ] Update `common-tests/collection/` (`Reports/` endpoints).
+- [x] Update `common-tests/collection/` (`Reports/` endpoints).
 
 ### 1.8 NestJS Verification
 - [ ] Unit tests for auth rotation/reuse detection, `token_version` invalidation, CSRF guard, email liberation (`users` & `clients`), `statuses` validation, RBAC subset/escalation checks, CSV formula sanitization, and audit redaction (in-memory, no DB dependency).

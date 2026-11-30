@@ -28,6 +28,9 @@ export const enMessages = {
     roleNotFound: 'Role not found.',
     clientNotFound: 'Client not found.',
     auditLogNotFound: 'Audit log entry not found.',
+    exportNotFound: 'Report export not found.',
+    exportNotCompleted: 'Report export is not completed yet.',
+    exportFileMissing: 'Exported file is not available in storage.',
   },
   validation: {
     invalidEntityType: 'entityType must be one of: user, client, report_export',
@@ -35,6 +38,7 @@ export const enMessages = {
     invalidRoleIds: 'One or more roleIds do not exist.',
     invalidPermissionIds: 'One or more permissionIds do not exist.',
     invalidDateRange: 'to must be greater than or equal to from',
+    reportMaxDaysExceeded: 'Date range must not exceed {maxDays} days',
     passwordMinLength: 'Password must be at least 10 characters long',
     passwordMaxBytes: 'Password must not exceed 72 UTF-8 bytes',
     isEmail: '{field} must be a valid email address',

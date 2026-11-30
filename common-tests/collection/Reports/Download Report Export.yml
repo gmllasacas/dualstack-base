@@ -1,0 +1,22 @@
+info:
+  name: Download Report Export
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reports/exports/:id/download"
+  params:
+    - name: id
+      value: "{{exportId}}"
+      type: path
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

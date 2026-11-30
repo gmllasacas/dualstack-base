@@ -1,0 +1,39 @@
+info:
+  name: Create Report Export
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/reports/exports"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "type": "users_summary",
+        "format": "csv",
+        "filters": {
+          "status": "active"
+        }
+      }
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 202 && res.body?.data?.id) {
+          bru.setEnvVar("exportId", res.body.data.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
