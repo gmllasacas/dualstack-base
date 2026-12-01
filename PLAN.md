@@ -210,8 +210,8 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `GenerateReportExportJob` execution under both `redis` and `database`/`sync` queue modes, export ownership IDOR check, and CSV formula sanitization
 
 ### 2.5 Shared Contract Parity Test Suite (`common-tests/contract/`)
-- [ ] Create a framework-agnostic REST test runner (e.g., Vitest + `fetch` or Playwright API request runner) parameterized by `API_BASE_URL` and cookie jar support.
-- [ ] Verify identical behavior against **both** `http://localhost:<nest_port>` and `http://localhost:<laravel_port>`:
+- [x] Create a framework-agnostic REST test runner (e.g., Vitest + `fetch` or Playwright API request runner) parameterized by `API_BASE_URL` and cookie jar support.
+- [x] Verify identical behavior against **both** `http://localhost:<nest_port>` and `http://localhost:<laravel_port>`:
   - Envelope shapes (`data`, `meta.requestId`, pagination `meta`) and `X-Request-Id` validation/regeneration
   - Error formats (`401 TOKEN_EXPIRED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT`, `422 VALIDATION_ERROR`)
   - `GET /api/v1/statuses` lookup and `422` validation on invalid status codes

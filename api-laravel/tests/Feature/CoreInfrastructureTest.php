@@ -43,7 +43,7 @@ class CoreInfrastructureTest extends TestCase
             ->assertHeader('X-Request-Id', $validId)
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'DENY')
-            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+            ->assertHeader('Referrer-Policy', 'no-referrer')
             ->assertHeaderMissing('X-Powered-By')
             ->assertJsonPath('meta.requestId', $validId);
 

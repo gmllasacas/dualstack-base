@@ -20,7 +20,7 @@ class CreateRoleRequest extends FormRequest
             'name' => ['required', 'string', 'max:64', 'regex:/^[a-z0-9_:-]+$/'],
             'displayName' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:255'],
-            'permissionIds' => ['required', 'array'],
+            'permissionIds' => ['present', 'array'],
             'permissionIds.*' => ['required', 'uuid', 'distinct'],
         ];
     }

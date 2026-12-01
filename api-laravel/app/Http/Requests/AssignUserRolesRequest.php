@@ -17,7 +17,7 @@ class AssignUserRolesRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'roleIds' => ['required', 'array'],
+            'roleIds' => ['present', 'array'],
             'roleIds.*' => ['required', 'uuid', 'distinct'],
         ];
     }
