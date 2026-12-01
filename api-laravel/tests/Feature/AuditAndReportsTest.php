@@ -13,8 +13,10 @@ use App\Services\JwtService;
 use App\Services\ReportService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Tests\TestCase;
 
 class AuditAndReportsTest extends TestCase
@@ -71,6 +73,23 @@ class AuditAndReportsTest extends TestCase
             ->assertJsonPath('data.changes.after.nested.accessToken', '[REDACTED]')
             ->assertJsonPath('data.changes.after.nested.safe', 'ok')
             ->assertJsonPath('data.metadata.secret', '[REDACTED]');
+
+        // Invalid incoming X-Request-Id is regenerated as UUID v7 and propagated to audit_logs.request_id
+        $invalidHeaderLogin = $this->withHeaders(['X-Request-Id' => 'not-a-valid-uuid'])
+            ->postJson('/api/v1/auth/login', [
+                'email' => 'admin@example.com',
+                'password' => 'ChangeMe123!Strong',
+            ])
+            ->assertOk();
+        $regeneratedId = (string) $invalidHeaderLogin->headers->get('X-Request-Id');
+        $this->assertMatchesRegularExpression(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/',
+            $regeneratedId,
+        );
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'AUTH_LOGIN_SUCCESS',
+            'request_id' => $regeneratedId,
+        ]);
 
         $this->withToken($token)
             ->getJson('/api/v1/audit-logs?from=2026-12-10T00:00:00Z&to=2026-12-01T00:00:00Z')
@@ -179,5 +198,62 @@ class AuditAndReportsTest extends TestCase
         $pdfDownload = $this->withToken($adminToken)->get("/api/v1/reports/exports/{$pdfId}/download");
         $pdfDownload->assertOk();
         $this->assertStringStartsWith('%PDF-', $pdfDownload->streamedContent());
+    }
+
+    public function test_database_and_redis_queue_connections_execute_export_jobs(): void
+    {
+        [, $adminToken] = $this->adminToken();
+
+        // 1. Database queue connection
+        config(['queue.default' => 'database']);
+        $dbResp = $this->withToken($adminToken)->postJson('/api/v1/reports/exports', [
+            'type' => 'users_summary',
+            'format' => 'csv',
+        ])->assertStatus(202)->assertJsonPath('data.status', 'pending');
+        $dbId = (string) $dbResp->json('data.id');
+        $this->assertSame(1, DB::table('jobs')->count());
+
+        $this->artisan('queue:work', [
+            'connection' => 'database',
+            '--once' => true,
+            '--stop-when-empty' => true,
+        ])->assertSuccessful();
+
+        $this->withToken($adminToken)->getJson("/api/v1/reports/exports/{$dbId}")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+
+        // 2. Redis queue connection (predis -> live Redis on REDIS_HOST:REDIS_PORT)
+        $uniqueQueue = 'exports-test-'.str_replace('.', '', uniqid('', true));
+        config([
+            'queue.default' => 'redis',
+            'queue.connections.redis.queue' => $uniqueQueue,
+        ]);
+
+        try {
+            $redisResp = $this->withToken($adminToken)->postJson('/api/v1/reports/exports', [
+                'type' => 'audit_logs',
+                'format' => 'csv',
+            ])->assertStatus(202)->assertJsonPath('data.status', 'pending');
+            $redisId = (string) $redisResp->json('data.id');
+
+            $this->artisan('queue:work', [
+                'connection' => 'redis',
+                '--queue' => $uniqueQueue,
+                '--once' => true,
+                '--stop-when-empty' => true,
+            ])->assertSuccessful();
+
+            $this->withToken($adminToken)->getJson("/api/v1/reports/exports/{$redisId}")
+                ->assertOk()
+                ->assertJsonPath('data.status', 'completed');
+        } finally {
+            Redis::connection('default')->del([
+                "queues:{$uniqueQueue}",
+                "queues:{$uniqueQueue}:reserved",
+                "queues:{$uniqueQueue}:delayed",
+                "queues:{$uniqueQueue}:notify",
+            ]);
+        }
     }
 }

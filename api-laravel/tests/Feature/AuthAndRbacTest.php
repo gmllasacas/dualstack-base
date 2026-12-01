@@ -167,6 +167,21 @@ class AuthAndRbacTest extends TestCase
         $this->withToken($accessToken)->getJson('/api/v1/auth/me')->assertOk()
             ->assertJsonPath('data.email', 'admin@example.com');
 
+        // Logout enforces CsrfOriginMiddleware before revoking token
+        $this->withToken($accessToken)
+            ->postJson('/api/v1/auth/logout')
+            ->assertStatus(403)
+            ->assertJsonPath('error.code', 'FORBIDDEN');
+
+        $this->withToken($accessToken)
+            ->withHeaders([
+                'X-Requested-With' => 'fetch',
+                'Origin' => 'https://evil.example',
+            ])
+            ->postJson('/api/v1/auth/logout')
+            ->assertStatus(403)
+            ->assertJsonPath('error.code', 'FORBIDDEN');
+
         $this->withToken($accessToken)
             ->withCredentials()
             ->withUnencryptedCookie('refresh_token', (string) $refreshCookie?->getValue())

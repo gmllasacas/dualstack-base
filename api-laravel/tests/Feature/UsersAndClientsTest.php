@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Client;
 use App\Models\Permission;
 use App\Models\RefreshToken;
 use App\Models\Role;
@@ -92,9 +93,20 @@ class UsersAndClientsTest extends TestCase
         $this->assertSame(0, RefreshToken::query()->where('user_id', $janeId)->whereNull('revoked_at')->count());
         $this->withToken($janeAccess)->getJson('/api/v1/auth/me')->assertStatus(401);
 
-        // Soft-delete liberates email allowing re-creation with the same email
+        // Invalid status returns 422 VALIDATION_ERROR
+        $this->withToken($token)->patchJson("/api/v1/users/{$janeId}", ['status' => 'nonexistent'])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'VALIDATION_ERROR');
+
+        // Soft-delete hides user from both list and show, and liberates email with .delete.<epoch_ms>
         $this->withToken($token)->deleteJson("/api/v1/users/{$janeId}")->assertOk();
         $this->withToken($token)->getJson("/api/v1/users/{$janeId}")->assertStatus(404);
+        $this->withToken($token)->getJson('/api/v1/users?search='.urlencode('jane.doe@example.com'))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $deletedUser = User::withTrashed()->findOrFail($janeId);
+        $this->assertMatchesRegularExpression('/^jane\.doe@example\.com\.delete\.\d+$/', $deletedUser->email);
 
         $recreated = $this->withToken($token)->postJson('/api/v1/users', [
             'email' => 'jane.doe@example.com',
@@ -150,9 +162,15 @@ class UsersAndClientsTest extends TestCase
             'notes' => 'Paused',
         ])->assertOk()->assertJsonPath('data.status', 'inactive');
 
-        // Soft-delete hides record and liberates email
+        // Soft-delete hides record from list & show and liberates email
         $this->withToken($token)->deleteJson("/api/v1/clients/{$clientId}")->assertOk();
         $this->withToken($token)->getJson("/api/v1/clients/{$clientId}")->assertStatus(404);
+        $this->withToken($token)->getJson('/api/v1/clients?search='.urlencode('contact@acme.example'))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $deletedClient = Client::withTrashed()->findOrFail($clientId);
+        $this->assertMatchesRegularExpression('/^contact@acme\.example\.delete\.\d+$/', $deletedClient->email);
 
         $this->withToken($token)->postJson('/api/v1/clients', [
             'name' => 'Acme Reborn',

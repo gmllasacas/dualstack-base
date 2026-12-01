@@ -201,7 +201,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - Supports `QUEUE_CONNECTION=redis` on VPS and `QUEUE_CONNECTION=database` (or `sync` fallback via `.env`) on shared hosting while updating `report_exports.status_id` identically.
 
 ### 2.4 Laravel Verification (`api-laravel/`)
-- [ ] Unit & Feature tests (`php artisan test` via PHPUnit or Pest) configured via `api-laravel/.env.testing` targeting the isolated `<DB_DATABASE>_test` database with deterministic migration/seed reset so local dev data is never mutated:
+- [x] Unit & Feature tests (`php artisan test` via PHPUnit or Pest) configured via `api-laravel/.env.testing` targeting the isolated `<DB_DATABASE>_test` database with deterministic migration/seed reset so local dev data is never mutated:
   - `JwtService` `HS256` pinning, `token_version` invalidation, and `TOKEN_EXPIRED` error mapping
   - `CsrfOriginMiddleware` enforcement on `/refresh` & `/logout`, `refresh_tokens` rotation + `family_id` reuse revocation
   - `users` & `clients` soft-delete filtering and `.delete.<epoch_ms>` email liberation

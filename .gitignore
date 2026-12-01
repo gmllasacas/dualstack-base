@@ -22,8 +22,12 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-/exports/
+/api-nest/exports/
+/api-nest/storage/exports/
+/api-laravel/exports/
 /api-laravel/storage/exports/
+/api-laravel/storage/app/private/exports/
+/api-laravel/storage/app/private/testing-exports/
 
 # Node.js / TypeScript (api-nest/, web/, common-tests/)
 node_modules/
