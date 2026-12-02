@@ -227,29 +227,29 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 ## Phase 3 — Frontend: Next.js (`web/`)
 
 ### 3.1 Scaffold & Typed API Client
-- [ ] Scaffold official skeleton: `npx create-next-app@latest web` (TypeScript, App Router, Tailwind CSS, ESLint).
-- [ ] Initialize `shadcn/ui` and core frontend packages:
+- [x] Scaffold official skeleton: `npx create-next-app@latest web` (TypeScript, App Router, Tailwind CSS, ESLint).
+- [x] Initialize `shadcn/ui` and core frontend packages:
   - `@tanstack/react-table` (server-side tables)
   - `@tanstack/react-query` (data fetching/caching)
   - `react-hook-form`, `zod`, `@hookform/resolvers`
   - `openapi-typescript` + `openapi-fetch` (or `orval`) generating typed client from `/api/docs-json`
-- [ ] Configure `NEXT_PUBLIC_API_URL` (strictly HTTP/JSON; zero direct DB dependencies), `NEXT_PUBLIC_LOCALE` (`en` default | `es`, static config with no UI language selector), and security headers in `next.config.*` (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`).
+- [x] Configure `NEXT_PUBLIC_API_URL` (strictly HTTP/JSON; zero direct DB dependencies), `NEXT_PUBLIC_LOCALE` (`en` default | `es`, static config with no UI language selector), and security headers in `next.config.*` (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`).
 
 ### 3.2 Auth Flow & App Shell
-- [ ] Auth client wrapper:
+- [x] Auth client wrapper:
   - Keep `accessToken` in memory (never `localStorage`).
   - Always send `credentials: 'include'` on `/api/v1/auth/login`, `/api/v1/auth/refresh`, `/api/v1/auth/logout`, and `/api/v1/auth/me/password`, and send `X-Requested-With: fetch` on `/auth/refresh` and `/auth/logout` (CSRF guard).
   - Intercept `401 TOKEN_EXPIRED` with a single-flight `POST /api/v1/auth/refresh` lock so concurrent requests queue and retry once cleanly.
   - Bootstrap session on app load via refresh + `GET /api/v1/auth/me` to populate user, `roles[]`, and `permissions[]`.
-- [ ] Access control primitives:
+- [x] Access control primitives:
   - `<Can permission="users:create">` component for conditional buttons/actions.
   - Route-level permission guard redirecting unauthorized users gracefully.
   - Permission-filtered sidebar navigation + theme toggle + account menu.
 
 ### 3.3 Reusable UI Primitives & Feature Pages
-- [ ] Build reusable `DataTable` component wired to URL query state (`page`, `limit`, `search`, `sortBy`, `sortOrder`) and pagination `meta`.
-- [ ] Build standardized API error mapper (maps `422 VALIDATION_ERROR` `details[]` directly onto `react-hook-form` fields) and status hook (`useStatuses(entityType)` backed by `GET /api/v1/statuses` for dropdowns/badges).
-- [ ] Implement MVP pages:
+- [x] Build reusable `DataTable` component wired to URL query state (`page`, `limit`, `search`, `sortBy`, `sortOrder`) and pagination `meta`.
+- [x] Build standardized API error mapper (maps `422 VALIDATION_ERROR` `details[]` directly onto `react-hook-form` fields) and status hook (`useStatuses(entityType)` backed by `GET /api/v1/statuses` for dropdowns/badges).
+- [x] Implement MVP pages:
   - `/login` and `/profile/security` (change password)
   - `/users` (DataTable, create/edit drawer/modal, assign roles, soft-delete confirmation)
   - `/roles` (DataTable, create/edit role with grouped permission checkboxes, delete protection for system/assigned roles)
@@ -258,7 +258,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `/reports` (summary metrics cards & activity chart, export request form, export job polling list, download button)
 
 ### 3.4 Frontend Verification (`web/`)
-- [ ] Unit & component tests (Vitest + React Testing Library):
+- [x] Unit & component tests (Vitest + React Testing Library):
   - Single-flight `401 TOKEN_EXPIRED` -> `POST /api/v1/auth/refresh` lock (including `X-Requested-With` header) and queued request retry behavior
   - `<Can permission="..." />` conditional rendering and route permission guard
   - `422 VALIDATION_ERROR` `details[]` mapping onto `react-hook-form` fields
