@@ -10,6 +10,7 @@ return [
     'trust_proxy' => env('TRUST_PROXY', false),
     'swagger_enabled' => filter_var(env('SWAGGER_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
     'health_details' => filter_var(env('HEALTH_DETAILS', false), FILTER_VALIDATE_BOOLEAN),
+    'log_silent' => filter_var(env('LOG_SILENT', env('APP_ENV') === 'testing'), FILTER_VALIDATE_BOOLEAN),
     'storage_log_path' => env('STORAGE_LOG_PATH', storage_path('logs')),
     'storage_export_path' => env('STORAGE_EXPORT_PATH', storage_path('app/private/exports')),
     'report_max_rows' => (int) env('REPORT_MAX_ROWS', 50000),

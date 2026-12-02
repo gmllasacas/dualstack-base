@@ -21,7 +21,8 @@ class ContractLoggerFactory
     {
         $logger = new Logger((string) ($config['name'] ?? 'contract'));
 
-        if (filter_var(env('LOG_SILENT', env('APP_ENV') === 'testing'), FILTER_VALIDATE_BOOLEAN)) {
+        $silent = (bool) ($config['silent'] ?? config('contract.log_silent', false));
+        if ($silent) {
             $logger->pushHandler(new NullHandler);
 
             return $logger;
@@ -49,6 +50,7 @@ class ContractLoggerFactory
         $reducedHandler->setFormatter(new ReducedErrorFormatter);
 
         $logger->pushProcessor(new PsrLogMessageProcessor);
+        $logger->pushProcessor(new RedactSensitiveDataProcessor);
         $logger->pushHandler($appHandler);
         $logger->pushHandler($errorHandler);
         $logger->pushHandler($reducedHandler);

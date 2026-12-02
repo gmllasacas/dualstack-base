@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\ContractConfigValidator;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -24,6 +25,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $artisanCommand = $_SERVER['argv'][1] ?? null;
+        if (! app()->runningInConsole() || ! in_array($artisanCommand, ['package:discover', 'key:generate', 'config:clear', 'clear-compiled'], true)) {
+            ContractConfigValidator::validate();
+        }
+
+        RateLimiter::for('api-global', static function (Request $request): Limit {
+            return Limit::perMinute(100)->by($request->ip() ?? 'unknown');
+        });
+
         RateLimiter::for('auth-login', static function (Request $request): Limit {
             return Limit::perMinute(10)->by($request->ip() ?? 'unknown');
         });

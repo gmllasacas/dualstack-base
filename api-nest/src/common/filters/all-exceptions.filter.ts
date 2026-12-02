@@ -85,7 +85,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
         }
       }
 
-      message = this.i18n.translateErrorMessage(code, rawMessage);
+      if (statusCode >= 500) {
+        code = ERROR_CODES.INTERNAL_ERROR;
+        message = this.i18n.translate('errors.internalError');
+        details = [];
+      } else {
+        message = this.i18n.translateErrorMessage(code, rawMessage);
+      }
     } else if (isBodyParseSyntaxError(exception)) {
       statusCode = HttpStatus.BAD_REQUEST;
       code = ERROR_CODES.BAD_REQUEST;

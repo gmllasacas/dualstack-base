@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 class AuditService
 {
-    private const SENSITIVE_KEY_PATTERN = '/^(password|passwordhash|currentpassword|newpassword|accesstoken|refreshtoken|secret)$/i';
+    private const SENSITIVE_KEY_PATTERN = '/^(password|passwordhash|password_hash|currentpassword|current_password|newpassword|new_password|accesstoken|access_token|refreshtoken|refresh_token|secret|jwt_secret)$/i';
 
     public static function redactValue(mixed $value): mixed
     {

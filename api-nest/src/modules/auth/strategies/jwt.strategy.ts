@@ -33,8 +33,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtAccessPayload): Promise<AuthenticatedUser> {
     if (
       typeof payload?.sub !== 'string' ||
+      typeof payload?.email !== 'string' ||
       typeof payload?.tv !== 'number' ||
-      typeof payload?.jti !== 'string'
+      typeof payload?.jti !== 'string' ||
+      typeof payload?.iat !== 'number' ||
+      typeof payload?.exp !== 'number'
     ) {
       throw new UnauthorizedException({
         code: ERROR_CODES.UNAUTHORIZED,

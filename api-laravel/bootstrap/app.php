@@ -4,6 +4,7 @@ use App\Exceptions\ExceptionRenderer;
 use App\Http\Middleware\CsrfOriginMiddleware;
 use App\Http\Middleware\JwtAuthMiddleware;
 use App\Http\Middleware\RequestIdMiddleware;
+use App\Http\Middleware\RequestLoggingMiddleware;
 use App\Http\Middleware\RequirePermissionMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Http\Middleware\TrustProxies as AppTrustProxies;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->replace(TrustProxies::class, AppTrustProxies::class);
+        $middleware->prepend(RequestLoggingMiddleware::class);
         $middleware->prepend(RequestIdMiddleware::class);
         $middleware->append(SecurityHeadersMiddleware::class);
         $middleware->alias([

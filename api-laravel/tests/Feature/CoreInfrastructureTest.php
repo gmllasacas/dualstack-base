@@ -145,6 +145,7 @@ class CoreInfrastructureTest extends TestCase
         $paths = array_keys($json['paths'] ?? []);
         $this->assertContains('/api/v1/health', $paths);
         $this->assertContains('/api/v1/statuses', $paths);
+        $this->assertNotEmpty($json['components']['securitySchemes'] ?? []);
     }
 
     public function test_trust_proxies_config_controls_forwarded_headers(): void
@@ -156,11 +157,44 @@ class CoreInfrastructureTest extends TestCase
         $untrusted->assertOk()
             ->assertHeaderMissing('Strict-Transport-Security');
 
-        config(['contract.trust_proxy' => '*']);
+        config(['contract.trust_proxy' => '10.0.0.5']);
+        $otherIp = $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.6'])
+            ->withHeaders(['X-Forwarded-For' => '203.0.113.10', 'X-Forwarded-Proto' => 'https'])
+            ->getJson('/api/v1/health');
+        $otherIp->assertOk()
+            ->assertHeaderMissing('Strict-Transport-Security');
+
         $trusted = $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])
             ->withHeaders(['X-Forwarded-For' => '203.0.113.10', 'X-Forwarded-Proto' => 'https'])
             ->getJson('/api/v1/health');
         $trusted->assertOk()
             ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+
+    public function test_spanish_locale_translates_validation_error_details(): void
+    {
+        app()->setLocale('en');
+        $enResponse = $this->postJson('/api/v1/auth/login', [
+            'email' => 'not-an-email',
+            'password' => '',
+        ]);
+        $enResponse->assertStatus(422)
+            ->assertJsonPath('error.code', 'VALIDATION_ERROR')
+            ->assertJsonPath('error.message', 'The given data was invalid.');
+        $enMessages = array_column($enResponse->json('error.details') ?? [], 'message');
+        $this->assertContains('email must be a valid email address', $enMessages);
+        $this->assertContains('password must not be empty', $enMessages);
+
+        app()->setLocale('es');
+        $esResponse = $this->postJson('/api/v1/auth/login', [
+            'email' => 'not-an-email',
+            'password' => '',
+        ]);
+        $esResponse->assertStatus(422)
+            ->assertJsonPath('error.code', 'VALIDATION_ERROR')
+            ->assertJsonPath('error.message', 'Los datos proporcionados no son válidos.');
+        $esMessages = array_column($esResponse->json('error.details') ?? [], 'message');
+        $this->assertContains('email debe ser un correo electrónico válido', $esMessages);
+        $this->assertContains('password no debe estar vacío', $esMessages);
     }
 }

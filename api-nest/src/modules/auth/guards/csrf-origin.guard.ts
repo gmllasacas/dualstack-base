@@ -48,9 +48,11 @@ export class CsrfOriginGuard implements CanActivate {
       });
     }
 
+    const originHeader = request.header('origin');
     const requestOrigin =
-      extractOrigin(request.header('origin')) ??
-      extractOrigin(request.header('referer'));
+      originHeader !== undefined
+        ? extractOrigin(originHeader)
+        : extractOrigin(request.header('referer'));
 
     if (!requestOrigin || !this.allowedOrigins.has(requestOrigin)) {
       throw new ForbiddenException({

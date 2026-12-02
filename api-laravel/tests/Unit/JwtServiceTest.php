@@ -117,6 +117,23 @@ class JwtServiceTest extends TestCase
             $this->assertSame(ErrorCodes::UNAUTHORIZED, $e->errorCode);
         }
 
+        $missingExp = JWT::encode([
+            'sub' => '01900000-0000-7000-8000-000000000999',
+            'email' => 'jwt.unit@example.com',
+            'jti' => '01900000-0000-7000-8000-000000000111',
+            'tv' => 1,
+            'iss' => 'app-api',
+            'aud' => 'app-web',
+            'iat' => time(),
+        ], $secret, 'HS256');
+
+        try {
+            $service->decodeAccessToken($missingExp);
+            $this->fail('Expected ApiException for token missing exp');
+        } catch (ApiException $e) {
+            $this->assertSame(ErrorCodes::UNAUTHORIZED, $e->errorCode);
+        }
+
         config(['contract.jwt.secret' => 'too-short']);
         $this->expectException(\RuntimeException::class);
         $service->issueAccessToken($this->sampleUser());

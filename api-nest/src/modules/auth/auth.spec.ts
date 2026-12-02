@@ -127,7 +127,7 @@ describe('Auth unit security checks', () => {
     });
 
     await expect(
-      strategy.validate({ sub: 'u1', email: 'a@example.com', jti: 'j1', tv: 1 }),
+      strategy.validate({ sub: 'u1', email: 'a@example.com', jti: 'j1', tv: 1, iat: 100, exp: 200 }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
 
     findByIdWithAccess.mockResolvedValueOnce({
@@ -143,8 +143,12 @@ describe('Auth unit security checks', () => {
     });
 
     await expect(
-      strategy.validate({ sub: 'u1', email: 'a@example.com', jti: 'j1', tv: 1 }),
+      strategy.validate({ sub: 'u1', email: 'a@example.com', jti: 'j1', tv: 1, iat: 100, exp: 200 }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+
+    await expect(
+      strategy.validate({ sub: 'u1', email: 'a@example.com', jti: 'j1', tv: 1 }),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('ChangePasswordDto enforces min 10 chars and max 72 UTF-8 bytes', async () => {

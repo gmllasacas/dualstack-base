@@ -65,6 +65,7 @@ return [
             'name' => env('APP_SLUG', 'arm'),
             'path' => env('STORAGE_LOG_PATH', storage_path('logs')),
             'level' => env('LOG_LEVEL', 'info'),
+            'silent' => filter_var(env('LOG_SILENT', env('APP_ENV') === 'testing'), FILTER_VALIDATE_BOOLEAN),
         ],
 
         'single' => [

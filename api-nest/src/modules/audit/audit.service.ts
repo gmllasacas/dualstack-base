@@ -18,7 +18,7 @@ import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import type { GetAuditLogsQueryDto } from './dto/get-audit-logs-query.dto.js';
 
 const SENSITIVE_KEY_PATTERN =
-  /^(password|passwordhash|currentpassword|newpassword|accesstoken|refreshtoken|secret)$/i;
+  /^(password|passwordhash|password_hash|currentpassword|current_password|newpassword|new_password|accesstoken|access_token|refreshtoken|refresh_token|secret|jwt_secret)$/i;
 
 export interface RecordAuditInput {
   actorId?: string | null;

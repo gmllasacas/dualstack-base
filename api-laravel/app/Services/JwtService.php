@@ -65,11 +65,14 @@ class JwtService
         $expectedAudience = (string) config('contract.jwt.audience', 'app-web');
 
         if (
-            ! isset($decoded->sub, $decoded->email, $decoded->jti, $decoded->tv, $decoded->iss, $decoded->aud)
+            ! isset($decoded->sub, $decoded->email, $decoded->jti, $decoded->tv, $decoded->iss, $decoded->aud, $decoded->iat, $decoded->exp)
             || ! is_string($decoded->sub)
             || ! is_string($decoded->email)
             || ! is_string($decoded->jti)
             || ! is_int($decoded->tv)
+            || ! is_numeric($decoded->iat)
+            || ! is_numeric($decoded->exp)
+            || (int) $decoded->exp <= 0
             || $decoded->iss !== $expectedIssuer
             || $decoded->aud !== $expectedAudience
         ) {
@@ -87,8 +90,8 @@ class JwtService
             'tv' => $decoded->tv,
             'iss' => (string) $decoded->iss,
             'aud' => (string) $decoded->aud,
-            'iat' => (int) ($decoded->iat ?? 0),
-            'exp' => (int) ($decoded->exp ?? 0),
+            'iat' => (int) $decoded->iat,
+            'exp' => (int) $decoded->exp,
         ];
     }
 

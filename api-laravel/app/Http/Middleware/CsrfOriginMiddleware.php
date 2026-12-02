@@ -26,8 +26,9 @@ class CsrfOriginMiddleware
         }
 
         $allowedOrigins = $this->resolveAllowedOrigins();
-        $requestOrigin = $this->extractOrigin($request->header('Origin'))
-            ?? $this->extractOrigin($request->header('Referer'));
+        $requestOrigin = $request->hasHeader('Origin')
+            ? $this->extractOrigin($request->header('Origin'))
+            : $this->extractOrigin($request->header('Referer'));
 
         if ($requestOrigin === null || ! in_array($requestOrigin, $allowedOrigins, true)) {
             throw new ApiException(
