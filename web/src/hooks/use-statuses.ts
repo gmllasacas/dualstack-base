@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api/client";
 import type { StatusEntityType, StatusItem } from "@/lib/api/types";
+import { messages } from "@/lib/i18n/messages";
 
 export function useStatuses(entityType: StatusEntityType) {
   const query = useQuery({
@@ -26,11 +27,14 @@ export function useStatuses(entityType: StatusEntityType) {
     return map;
   }, [query.data]);
 
+  const getLabel = (code: string) =>
+    messages.statuses[code] ?? statusMap.get(code)?.label ?? code;
+
   return {
     statuses: query.data ?? [],
     statusMap,
     isLoading: query.isLoading,
     error: query.error,
-    getLabel: (code: string) => statusMap.get(code)?.label ?? code,
+    getLabel,
   };
 }

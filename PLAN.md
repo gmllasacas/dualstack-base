@@ -55,7 +55,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
     - `REFRESH_COOKIE_NAME=refresh_token`, `COOKIE_SECURE`, `COOKIE_SAMESITE` (`lax` | `none`)
     - `CORS_ORIGINS` (explicit origin allowlist, `credentials: true`), `TRUST_PROXY` (explicit proxy CIDR/IPs)
     - `SWAGGER_ENABLED=false` (true in local dev), `HEALTH_DETAILS=false` (true in local dev)
-    - `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`
+    - `SEED_SUPER_ADMIN_EMAIL`, `SEED_SUPER_ADMIN_PASSWORD`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`
     - `STORAGE_LOG_PATH=./storage/logs`, `STORAGE_EXPORT_PATH` (private non-public directories), `REPORT_MAX_DAYS=90`, `REPORT_MAX_ROWS=50000`
 
 ---
@@ -164,6 +164,11 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - Verify `requested_by === currentUser.id`, `status === 'completed'` (else `409 CONFLICT`), and canonical path containment inside `STORAGE_EXPORT_PATH`; stream file with attachment headers; log `REPORT_EXPORT_DOWNLOADED`.
 - [x] Update `common-tests/collection/` (`Reports/` endpoints).
 
+### 1.7b Configuration Module (`src/modules/configuration/`)
+- [ ] Add `configurations` migration (`key`, `value`, `value_type`, `group`, `description`, `is_public`, `updated_by`, timestamps) and seed `configuration:read`/`configuration:update` permissions + canonical branding keys (`site.title`, `site.icon`, `site.logo`).
+- [ ] Implement `GET /api/v1/configuration/public` (public branding), `GET /api/v1/configuration` (`configuration:read`), and `PUT /api/v1/configuration` (`configuration:update`, URL/type validation + `CONFIGURATION_UPDATED` audit diff).
+- [ ] Update `common-tests/collection/` (`Configuration/` endpoints) and unit/E2E tests.
+
 ### 1.8 NestJS Verification
 - [x] Unit tests for auth rotation/reuse detection, `token_version` invalidation, CSRF guard, email liberation (`users` & `clients`), `statuses` validation, RBAC subset/escalation checks, CSV formula sanitization, and audit redaction (in-memory, no DB dependency).
 - [x] E2E tests (`supertest`, sequential `fileParallelism: false`) configured via `api-nest/.env.test` (falling back to `.env.test.example`) against the isolated `<DB_DATABASE>_test` database — auto-migrating, clearing tables in FK-safe order, and re-seeding canonical data without touching the dev DB — covering all Phase 1 endpoints and negative security cases.
@@ -199,6 +204,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] **Audit:** Implement `AuditService` with recursive sensitive-field redaction and read-only `AuditLogController`.
 - [x] **Reports & Exports:** Implement `ReportController` (`summary`, `exports` list/create/show/download with cross-module permission checks, `requested_by` ownership scoping, `REPORT_MAX_DAYS`/`REPORT_MAX_ROWS` limits, private `storage/app/private/exports` path containment) and `GenerateReportExportJob` (CSV/XLSX formula sanitization, PDF HTML escaping + `isRemoteEnabled=false`):
   - Supports `QUEUE_CONNECTION=redis` on VPS and `QUEUE_CONNECTION=database` (or `sync` fallback via `.env`) on shared hosting while updating `report_exports.status_id` identically.
+- [ ] **Configuration:** Add `configurations` migration/seeder (`site.title`, `site.icon`, `site.logo` + `configuration:read`/`configuration:update` permissions), `Configuration` model, `ConfigurationService` (type & safe URL validation + `CONFIGURATION_UPDATED` audit diff), and `ConfigurationController` (`public`, `index`, `update`) matching `api-nest/`.
 
 ### 2.4 Laravel Verification (`api-laravel/`)
 - [x] Unit & Feature tests (`php artisan test` via PHPUnit or Pest) configured via `api-laravel/.env.testing` targeting the isolated `<DB_DATABASE>_test` database with deterministic migration/seed reset so local dev data is never mutated:
@@ -256,6 +262,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `/clients` (reference CRUD DataTable + search/status filter + create/edit/soft-delete blueprint)
   - `/audit-logs` (read-only DataTable, date/action/actor/resource filters, detail drawer showing formatted `before`/`after` JSON)
   - `/reports` (summary metrics cards & activity chart, export request form, export job polling list, download button)
+- [ ] Implement `/configuration` page (`configuration:read` / `configuration:update`, grouped DB settings form for `site.title`, `site.icon`, `site.logo`, etc.) and wire `GET /api/v1/configuration/public` into document title, favicon, login, and sidebar branding.
 
 ### 3.4 Frontend Verification (`web/`)
 - [x] Unit & component tests (Vitest + React Testing Library):

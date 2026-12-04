@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/components/providers/auth-provider";
 import { apiRequest } from "@/lib/api/client";
@@ -157,9 +158,14 @@ export default function SecurityPage() {
 
               <Field>
                 <Button type="submit" disabled={form.formState.isSubmitting}>
-                  {form.formState.isSubmitting
-                    ? messages.common.saving
-                    : messages.common.save}
+                  {form.formState.isSubmitting ? (
+                    <>
+                      <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+                      {messages.common.saving}
+                    </>
+                  ) : (
+                    messages.common.save
+                  )}
                 </Button>
               </Field>
             </FieldGroup>

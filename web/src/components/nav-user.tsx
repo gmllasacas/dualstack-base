@@ -20,15 +20,27 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { ChevronsUpDownIcon, KeyRoundIcon, LogOutIcon } from "lucide-react";
+import {
+  ChevronsUpDownIcon,
+  KeyRoundIcon,
+  LogOutIcon,
+  ScrollTextIcon,
+  ShieldCheckIcon,
+  UsersIcon,
+} from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { messages } from "@/lib/i18n/messages";
 
 export function NavUser() {
   const { isMobile } = useSidebar();
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
 
   if (!user) return null;
+
+  const canUsers = hasPermission("users:read");
+  const canRoles = hasPermission("roles:read");
+  const canAudit = hasPermission("audit:read");
+  const hasAdminItems = canUsers || canRoles || canAudit;
 
   const fullName = `${user.firstName} ${user.lastName}`.trim() || user.email;
   const initials = `${user.firstName?.[0] ?? ""}${user.lastName?.[0] ?? ""}`
@@ -84,6 +96,31 @@ export function NavUser() {
                 {messages.nav.security}
               </DropdownMenuItem>
             </DropdownMenuGroup>
+            {hasAdminItems ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  {canUsers ? (
+                    <DropdownMenuItem render={<Link href="/users" />}>
+                      <UsersIcon />
+                      {messages.nav.users}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canRoles ? (
+                    <DropdownMenuItem render={<Link href="/roles" />}>
+                      <ShieldCheckIcon />
+                      {messages.nav.roles}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canAudit ? (
+                    <DropdownMenuItem render={<Link href="/audit-logs" />}>
+                      <ScrollTextIcon />
+                      {messages.nav.auditLogs}
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuGroup>
+              </>
+            ) : null}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => void logout()}>
               <LogOutIcon />

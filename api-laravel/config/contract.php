@@ -29,8 +29,12 @@ return [
         'same_site' => env('COOKIE_SAMESITE', env('COOKIE_SAME_SITE', 'lax')),
         'domain' => env('COOKIE_DOMAIN') ?: null,
     ],
+    'seed_super_admin' => [
+        'email' => env('SEED_SUPER_ADMIN_EMAIL', 'superadmin@example.com'),
+        'password' => env('SEED_SUPER_ADMIN_PASSWORD', 'ChangeMe12345!'),
+    ],
     'seed_admin' => [
         'email' => env('SEED_ADMIN_EMAIL', 'admin@example.com'),
-        'password' => env('SEED_ADMIN_PASSWORD', 'ChangeMe123!Strong'),
+        'password' => env('SEED_ADMIN_PASSWORD', 'ChangeMe12345!'),
     ],
 ];

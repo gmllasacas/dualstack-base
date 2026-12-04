@@ -213,15 +213,27 @@ async function upsertRoles(
   return roleMap;
 }
 
-async function upsertAdminUser(
+async function upsertSeedUser(
   manager: EntityManager,
-  env: AppEnv,
-  activeUserStatusId: string,
-  superAdminRoleId: string,
-  now: Date,
+  params: {
+    email: string;
+    passwordHash: string;
+    firstName: string;
+    lastName: string;
+    activeUserStatusId: string;
+    roleId: string;
+    now: Date;
+  },
 ): Promise<string> {
-  const email = env.SEED_ADMIN_EMAIL.toLowerCase();
-  const passwordHash = await bcrypt.hash(env.SEED_ADMIN_PASSWORD, BCRYPT_COST);
+  const {
+    email,
+    passwordHash,
+    firstName,
+    lastName,
+    activeUserStatusId,
+    roleId,
+    now,
+  } = params;
 
   const existingUser = await manager
     .createQueryBuilder()
@@ -253,8 +265,8 @@ async function upsertAdminUser(
         id: userId,
         email,
         password_hash: passwordHash,
-        first_name: 'System',
-        last_name: 'Admin',
+        first_name: firstName,
+        last_name: lastName,
         status_id: activeUserStatusId,
         token_version: 1,
         created_at: now,
@@ -269,7 +281,7 @@ async function upsertAdminUser(
     .from('user_roles', 'ur')
     .where('ur.user_id = :userId AND ur.role_id = :roleId', {
       userId,
-      roleId: superAdminRoleId,
+      roleId,
     })
     .getRawOne<{ roleId: string }>();
 
@@ -280,7 +292,7 @@ async function upsertAdminUser(
       .into('user_roles')
       .values({
         user_id: userId,
-        role_id: superAdminRoleId,
+        role_id: roleId,
         created_at: now,
       })
       .execute();
@@ -290,8 +302,8 @@ async function upsertAdminUser(
 }
 
 /**
- * Idempotently seeds canonical statuses, permissions, super_admin role,
- * and the initial administrator user across PostgreSQL and MySQL.
+ * Idempotently seeds canonical statuses, permissions, roles (super_admin, admin, viewer),
+ * and the initial administrator users across PostgreSQL and MySQL.
  */
 export async function seedDatabase(
   dataSource: DataSource,
@@ -310,17 +322,43 @@ export async function seedDatabase(
     const permissionMap = await upsertPermissions(manager, now);
     const roleMap = await upsertRoles(manager, isMysql, permissionMap, now);
     const superAdminRoleId = roleMap.get('super_admin');
-    if (!superAdminRoleId) {
-      throw new Error('Failed to resolve canonical super_admin role');
+    const adminRoleId = roleMap.get('admin');
+    if (!superAdminRoleId || !adminRoleId) {
+      throw new Error('Failed to resolve canonical super_admin or admin role');
     }
 
-    const adminUserId = await upsertAdminUser(
-      manager,
-      env,
-      activeUserStatusId,
-      superAdminRoleId,
-      now,
+    const superAdminEmail = env.SEED_SUPER_ADMIN_EMAIL.toLowerCase();
+    const superAdminPasswordHash = await bcrypt.hash(
+      env.SEED_SUPER_ADMIN_PASSWORD,
+      BCRYPT_COST,
     );
+
+    const adminUserId = await upsertSeedUser(manager, {
+      email: superAdminEmail,
+      passwordHash: superAdminPasswordHash,
+      firstName: 'System',
+      lastName: 'Super Admin',
+      activeUserStatusId,
+      roleId: superAdminRoleId,
+      now,
+    });
+
+    const standardAdminEmail = env.SEED_ADMIN_EMAIL.toLowerCase();
+    if (superAdminEmail !== standardAdminEmail) {
+      const standardAdminPasswordHash = await bcrypt.hash(
+        env.SEED_ADMIN_PASSWORD,
+        BCRYPT_COST,
+      );
+      await upsertSeedUser(manager, {
+        email: standardAdminEmail,
+        passwordHash: standardAdminPasswordHash,
+        firstName: 'Standard',
+        lastName: 'Admin',
+        activeUserStatusId,
+        roleId: adminRoleId,
+        now,
+      });
+    }
 
     return {
       statusesCount: statusMap.size,

@@ -3,10 +3,10 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ColumnDef } from "@tanstack/react-table";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { Loader2Icon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { Can } from "@/components/auth/can";
 import { PermissionGuard } from "@/components/auth/permission-guard";
@@ -15,6 +15,7 @@ import {
   type SortableColumnMeta,
 } from "@/components/data-table/data-table";
 import { StatusBadge } from "@/components/status-badge";
+import { StatusSelect } from "@/components/status-select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,15 +41,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useStatuses } from "@/hooks/use-statuses";
 import { useTableQuery } from "@/hooks/use-table-query";
 import { apiPaginatedRequest, apiRequest } from "@/lib/api/client";
 import { ApiClientError, mapApiValidationErrors } from "@/lib/api/errors";
@@ -73,7 +66,6 @@ function ClientsContent() {
     sortOrder: "desc",
   });
   const statusFilter = getParam("status");
-  const { statuses } = useStatuses("client");
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientItem | null>(null);
@@ -90,6 +82,8 @@ function ClientsContent() {
       notes: "",
     },
   });
+
+  const statusValue = useWatch({ control: form.control, name: "status" });
 
   const clientsQuery = useQuery({
     queryKey: ["clients", state, statusFilter],
@@ -297,29 +291,15 @@ function ClientsContent() {
         }
         onPageChange={(page) => updateQuery({ page })}
         toolbarSlot={
-          <Select
-            value={statusFilter || "__all__"}
+          <StatusSelect
+            entityType="client"
+            includeAll
+            value={statusFilter}
             onValueChange={(val) =>
-              updateQuery({
-                status: !val || val === "__all__" ? undefined : val,
-                page: 1,
-              })
+              updateQuery({ status: val || undefined, page: 1 })
             }
-          >
-            <SelectTrigger className="w-40" aria-label={messages.common.status}>
-              <SelectValue placeholder={messages.common.allStatuses} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">
-                {messages.common.allStatuses}
-              </SelectItem>
-              {statuses.map((s) => (
-                <SelectItem key={s.id} value={s.code}>
-                  {s.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            className="w-44"
+          />
         }
       />
 
@@ -379,23 +359,11 @@ function ClientsContent() {
               </div>
               <Field>
                 <FieldLabel>{messages.common.status}</FieldLabel>
-                <Select
-                  value={form.watch("status")}
-                  onValueChange={(val) => {
-                    if (val) form.setValue("status", val);
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {statuses.map((s) => (
-                      <SelectItem key={s.id} value={s.code}>
-                        {s.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <StatusSelect
+                  entityType="client"
+                  value={statusValue}
+                  onValueChange={(val) => form.setValue("status", val)}
+                />
                 <FieldError errors={[form.formState.errors.status]} />
               </Field>
               <Field>
@@ -415,9 +383,14 @@ function ClientsContent() {
                 {messages.common.cancel}
               </Button>
               <Button type="submit" disabled={saveMutation.isPending}>
-                {saveMutation.isPending
-                  ? messages.common.saving
-                  : messages.common.save}
+                {saveMutation.isPending ? (
+                  <>
+                    <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+                    {messages.common.saving}
+                  </>
+                ) : (
+                  messages.common.save
+                )}
               </Button>
             </DialogFooter>
           </form>
@@ -444,12 +417,16 @@ function ClientsContent() {
           <AlertDialogFooter>
             <AlertDialogCancel>{messages.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
+              disabled={deleteMutation.isPending}
               onClick={() => {
                 if (deletingClient) {
                   deleteMutation.mutate(deletingClient.id);
                 }
               }}
             >
+              {deleteMutation.isPending ? (
+                <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+              ) : null}
               {messages.common.delete}
             </AlertDialogAction>
           </AlertDialogFooter>

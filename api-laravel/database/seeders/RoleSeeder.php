@@ -30,6 +30,16 @@ class RoleSeeder extends Seeder
         );
         $superAdmin->permissions()->syncWithoutDetaching($allPermissionIds);
 
+        $admin = Role::query()->updateOrCreate(
+            ['name' => 'admin'],
+            [
+                'display_name' => 'Admin',
+                'description' => 'Administrative access without super_admin privileges',
+                'is_system' => false,
+            ],
+        );
+        $admin->permissions()->syncWithoutDetaching($allPermissionIds);
+
         $viewer = Role::query()->updateOrCreate(
             ['name' => 'viewer'],
             [

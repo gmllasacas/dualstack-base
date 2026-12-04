@@ -7,9 +7,6 @@ import {
   BriefcaseIcon,
   GalleryVerticalEndIcon,
   LayoutDashboardIcon,
-  ScrollTextIcon,
-  ShieldCheckIcon,
-  UsersIcon,
 } from "lucide-react";
 import { NavMain, type NavItem } from "@/components/nav-main";
 import { NavUser } from "@/components/nav-user";
@@ -37,24 +34,6 @@ const ALL_NAV_ITEMS: NavItem[] = [
     url: "/clients",
     icon: <BriefcaseIcon />,
     permission: "clients:read",
-  },
-  {
-    title: messages.nav.users,
-    url: "/users",
-    icon: <UsersIcon />,
-    permission: "users:read",
-  },
-  {
-    title: messages.nav.roles,
-    url: "/roles",
-    icon: <ShieldCheckIcon />,
-    permission: "roles:read",
-  },
-  {
-    title: messages.nav.auditLogs,
-    url: "/audit-logs",
-    icon: <ScrollTextIcon />,
-    permission: "audit:read",
   },
   {
     title: messages.nav.reports,

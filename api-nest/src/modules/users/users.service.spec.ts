@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 import type { RequestMetadata } from '../../common/utils/request-context.util.js';
 import type { AuditService } from '../audit/audit.service.js';
@@ -392,5 +396,58 @@ describe('UsersService', () => {
       }),
       expect.anything(),
     );
+  });
+
+  it('blocks non-super_admin actors from updating, changing roles, or deleting a super_admin user', async () => {
+    const now = new Date('2026-11-29T12:00:00.000Z');
+    const superAdminRow = {
+      id: 'user-sa',
+      email: 'sa@example.com',
+      firstName: 'System',
+      lastName: 'Admin',
+      status: 'active',
+      lastLoginAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const superAdminRoles = [
+      {
+        userId: 'user-sa',
+        id: 'role-sa',
+        name: 'super_admin',
+        displayName: 'Super Admin',
+      },
+    ];
+    const standardAdmin: AuthenticatedUser = {
+      ...ACTOR,
+      id: 'user-admin',
+      roles: ['admin'],
+    };
+
+    const makeService = () => {
+      const deps = makeDeps();
+      return new UsersService(
+        createDataSourceMock([
+          { getRawOne: superAdminRow },
+          { getRawMany: superAdminRoles },
+        ]),
+        deps.statusesService,
+        deps.rolesService,
+        deps.refreshTokensService,
+        deps.auditService,
+      );
+    };
+
+    await expect(
+      makeService().update('user-sa', { firstName: 'Hacked' }, standardAdmin, META),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      makeService().assignRoles('user-sa', { roleIds: ['role-viewer'] }, standardAdmin, META),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      makeService().remove('user-sa', standardAdmin, META),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

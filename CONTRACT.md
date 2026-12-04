@@ -282,6 +282,20 @@ Both NestJS (global `ExceptionFilter`) and Laravel (exception renderer) MUST ret
 | `updated_at` | `TIMESTAMP` | NOT NULL |
 | `deleted_at` | `TIMESTAMP` | NULL (soft delete) |
 
+#### `configurations` (DB-Backed System & Branding Config)
+| Column | Type | Constraints |
+| :--- | :--- | :--- |
+| `id` | `UUID` | PK |
+| `key` | `STRING(100)` | NOT NULL, UNIQUE (e.g., `site.title`, `site.icon`, `site.logo`) |
+| `value` | `TEXT` | NULL |
+| `value_type` | `STRING(20)` | NOT NULL, default `'string'` (`string` \| `url` \| `boolean` \| `number` \| `json`) |
+| `group` | `STRING(50)` | NOT NULL, default `'general'`, INDEX (e.g., `branding`, `general`) |
+| `description` | `STRING(255)` | NULL |
+| `is_public` | `BOOLEAN` | NOT NULL, default `false` |
+| `updated_by` | `UUID` | NULL, FK -> `users.id` ON DELETE SET NULL |
+| `created_at` | `TIMESTAMP` | NOT NULL |
+| `updated_at` | `TIMESTAMP` | NOT NULL |
+
 ---
 
 ## 5. Canonical Statuses, Permission Keys & Seed Data
@@ -321,13 +335,21 @@ Both backends and the frontend share this exact permission registry:
 | `audit:read` | `audit` | List and view audit log entries |
 | `reports:read` | `reports` | View report summaries and export statuses |
 | `reports:export` | `reports` | Request and download report exports |
+| `configuration:read` | `configuration` | View system and branding configuration entries |
+| `configuration:update` | `configuration` | Update system and branding configuration entries |
 
 **Initial Idempotent Seed:**
 - Seed all 9 canonical `statuses` rows first (so foreign keys exist for users/clients/exports).
-- Seed all 15 canonical `permissions` rows.
+- Seed all 17 canonical `permissions` rows.
 - `super_admin` role (`is_system = true`) assigned all permissions above.
+- `admin` role (`is_system = false`) assigned all permissions above (cannot create/assign/modify/delete `super_admin` users or the `super_admin` role).
 - `viewer` role (`is_system = false`) assigned read-only permissions (`clients:read`, `reports:read`) for non-admin user testing.
-- Default admin user configured via env (`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`) assigned `super_admin` and `user` `active` `status_id`.
+- Seed canonical `configurations` rows (`group = 'branding'`, `is_public = true`):
+  - `site.title` (`value_type = 'string'`, default `'Project Base'`)
+  - `site.icon` (`value_type = 'url'`, default `'/favicon.ico'`)
+  - `site.logo` (`value_type = 'url'`, default `null`)
+- Default super admin user configured via env (`SEED_SUPER_ADMIN_EMAIL`, `SEED_SUPER_ADMIN_PASSWORD`) assigned `super_admin` and `user` `active` `status_id`.
+- Default standard admin user configured via env (`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, skipped if `SEED_ADMIN_EMAIL` matches `SEED_SUPER_ADMIN_EMAIL`) assigned `admin` and `user` `active` `status_id`.
 
 ---
 
@@ -407,16 +429,16 @@ All routes require authentication and strictly filter out soft-deleted users (`d
   - Audit: `USER_CREATED`.
 - **`PATCH /api/v1/users/:id`** (`users:update`)
   - Request: `{ "firstName"?, "lastName"?, "status"? }`
-  - Rules: Reject (`403 FORBIDDEN` or `409 CONFLICT`) if actor attempts to change their own `status`. When changing a user's `status` to `inactive` or `suspended`, revoke all active `refresh_tokens` and increment `token_version`.
+  - Rules: Reject (`403 FORBIDDEN`) if actor without `super_admin` attempts to modify a `super_admin` user. Reject (`403 FORBIDDEN` or `409 CONFLICT`) if actor attempts to change their own `status`. When changing a user's `status` to `inactive` or `suspended`, revoke all active `refresh_tokens` and increment `token_version`.
   - `200 OK`: Updated user object.
   - Audit: `USER_UPDATED` (with `before` / `after` diff).
 - **`PUT /api/v1/users/:id/roles`** (`users:update`)
   - Request: `{ "roleIds": ["uuid"] }`
-  - Rules: Reject self-role modification (`403 FORBIDDEN` or `409 CONFLICT`). Privilege-escalation guard: caller cannot assign `super_admin` or roles with permissions outside caller's own permissions (`403 FORBIDDEN`).
+  - Rules: Reject (`403 FORBIDDEN`) if actor without `super_admin` attempts to modify a `super_admin` user. Reject self-role modification (`403 FORBIDDEN` or `409 CONFLICT`). Privilege-escalation guard: caller cannot assign `super_admin` or roles with permissions outside caller's own permissions (`403 FORBIDDEN`).
   - `200 OK`: Updated user object with `roles`.
   - Audit: `USER_ROLES_UPDATED`.
 - **`DELETE /api/v1/users/:id`** (`users:delete`)
-  - Rule: Soft-delete (`deleted_at = NOW()`), overwrite `email` to `<email>.delete.<epoch_ms>` to liberate the original email, revoke all active `refresh_tokens`, increment `token_version`, and reject (`409 CONFLICT` or `400 BAD_REQUEST`) if actor tries to delete themselves.
+  - Rule: Reject (`403 FORBIDDEN`) if actor without `super_admin` attempts to delete a `super_admin` user. Soft-delete (`deleted_at = NOW()`), overwrite `email` to `<email>.delete.<epoch_ms>` to liberate the original email, revoke all active `refresh_tokens`, increment `token_version`, and reject (`409 CONFLICT` or `400 BAD_REQUEST`) if actor tries to delete themselves.
   - `200 OK`: `{ "data": { "success": true }, "meta": { "requestId": "..." } }`
   - Audit: `USER_DELETED` (preserves original email in `changes.before.email`).
 
@@ -509,6 +531,23 @@ All routes require authentication and strictly filter out soft-deleted clients (
   - Rules: Requires `requested_by === currentUser.id`, `status === "completed"` (otherwise `409 CONFLICT`), files stored strictly outside web-accessible `public/` roots (`STORAGE_EXPORT_PATH`), and canonical path verified inside `STORAGE_EXPORT_PATH` before streaming.
   - `200 OK`: Binary file stream with `Content-Type` and `Content-Disposition: attachment; filename="..."`.
   - Audit: `REPORT_EXPORT_DOWNLOADED`.
+
+### 6.8 Configuration Module
+Stores application and branding settings in the `configurations` table (e.g., `site.title`, `site.icon`, `site.logo`).
+
+- **`GET /api/v1/configuration/public`** *(Public)*
+  - Returns only entries where `is_public = true` so unauthenticated screens (`/login`, document `<title>`, favicon, and sidebar branding) can load branding safely without exposing private settings.
+  - `200 OK`: `{ "data": { "siteTitle": "Project Base", "siteIcon": "/favicon.ico", "siteLogo": null }, "meta": { "requestId": "..." } }` *(plus any additional public keys)*
+- **`GET /api/v1/configuration`** (`configuration:read`)
+  - Query: `group` (string, optional)
+  - `200 OK`: `{ "data": [ { "id", "key", "value", "valueType", "group", "description", "isPublic", "updatedBy", "updatedAt" } ], "meta": { "requestId": "..." } }`
+- **`PUT /api/v1/configuration`** (`configuration:update`)
+  - Request: `{ "entries": [ { "key": "site.title", "value": "Acme Portal" } ] }`
+  - Rules:
+    - Unknown `key` returns `422 VALIDATION_ERROR`.
+    - Values are validated against `value_type`: `url` values (such as `site.icon` and `site.logo`) MUST be `null`/empty, a `/`-rooted relative path, or an `https://` / `http://` URL (rejecting `javascript:`, `vbscript:`, or `data:text/html` XSS schemes with `422 VALIDATION_ERROR`).
+  - `200 OK`: Updated list of affected configuration entries.
+  - Audit: `CONFIGURATION_UPDATED` (with `before` / `after` diff).
 
 ---
 

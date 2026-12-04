@@ -228,6 +228,7 @@ class UserService
     {
         $uuid = UuidHelper::requireValid($id);
         $before = $this->findOne($uuid);
+        $this->assertCanManageTargetUser($before, $actor);
 
         if (isset($data['status']) && $uuid === $actor->id) {
             throw new ApiException(
@@ -315,6 +316,7 @@ class UserService
     {
         $uuid = UuidHelper::requireValid($id);
         $before = $this->findOne($uuid);
+        $this->assertCanManageTargetUser($before, $actor);
 
         if ($uuid === $actor->id) {
             throw new ApiException(
@@ -356,6 +358,7 @@ class UserService
     {
         $uuid = UuidHelper::requireValid($id);
         $before = $this->findOne($uuid);
+        $this->assertCanManageTargetUser($before, $actor);
 
         if ($uuid === $actor->id) {
             throw new ApiException(
@@ -401,6 +404,23 @@ class UserService
                 'requestId' => $meta['requestId'],
             ]);
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $target
+     */
+    private function assertCanManageTargetUser(array $target, AuthenticatedUser $actor): void
+    {
+        $roles = $target['roles'] ?? [];
+        foreach ($roles as $role) {
+            if (($role['name'] ?? null) === 'super_admin' && ! $actor->hasRole('super_admin')) {
+                throw new ApiException(
+                    errorCode: ErrorCodes::FORBIDDEN,
+                    statusCode: 403,
+                    message: __('api.errors.superAdminProtected'),
+                );
+            }
+        }
     }
 
     /**

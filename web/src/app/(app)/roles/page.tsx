@@ -6,7 +6,7 @@ import { type ColumnDef } from "@tanstack/react-table";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { Loader2Icon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { Can } from "@/components/auth/can";
 import { PermissionGuard } from "@/components/auth/permission-guard";
@@ -41,6 +41,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useTableQuery } from "@/hooks/use-table-query";
 import { apiPaginatedRequest, apiRequest } from "@/lib/api/client";
@@ -355,27 +356,35 @@ function RolesContent() {
               </Field>
               <Field>
                 <FieldLabel>{messages.roles.permissions}</FieldLabel>
-                <div className="grid gap-4 sm:grid-cols-2 rounded-md border p-3">
-                  {groupedPermissions.map(([moduleName, perms]) => (
-                    <fieldset key={moduleName} className="space-y-2">
-                      <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {moduleName}
-                      </legend>
-                      {perms.map((perm) => (
-                        <label
-                          key={perm.id}
-                          className="flex items-center gap-2 text-sm"
-                        >
-                          <Checkbox
-                            checked={selectedPermissionIds.includes(perm.id)}
-                            onCheckedChange={() => togglePermission(perm.id)}
-                          />
-                          <span>{perm.key}</span>
-                        </label>
-                      ))}
-                    </fieldset>
-                  ))}
-                </div>
+                {permissionsQuery.isLoading ? (
+                  <div className="grid gap-3 sm:grid-cols-2 rounded-md border p-3">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                      <Skeleton key={i} className="h-20 w-full" />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 rounded-md border p-3">
+                    {groupedPermissions.map(([moduleName, perms]) => (
+                      <fieldset key={moduleName} className="space-y-2">
+                        <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          {moduleName}
+                        </legend>
+                        {perms.map((perm) => (
+                          <label
+                            key={perm.id}
+                            className="flex items-center gap-2 text-sm"
+                          >
+                            <Checkbox
+                              checked={selectedPermissionIds.includes(perm.id)}
+                              onCheckedChange={() => togglePermission(perm.id)}
+                            />
+                            <span>{perm.key}</span>
+                          </label>
+                        ))}
+                      </fieldset>
+                    ))}
+                  </div>
+                )}
               </Field>
             </FieldGroup>
             <DialogFooter className="mt-4">
@@ -387,9 +396,14 @@ function RolesContent() {
                 {messages.common.cancel}
               </Button>
               <Button type="submit" disabled={saveMutation.isPending}>
-                {saveMutation.isPending
-                  ? messages.common.saving
-                  : messages.common.save}
+                {saveMutation.isPending ? (
+                  <>
+                    <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+                    {messages.common.saving}
+                  </>
+                ) : (
+                  messages.common.save
+                )}
               </Button>
             </DialogFooter>
           </form>
@@ -416,10 +430,14 @@ function RolesContent() {
           <AlertDialogFooter>
             <AlertDialogCancel>{messages.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
+              disabled={deleteMutation.isPending}
               onClick={() => {
                 if (deletingRole) deleteMutation.mutate(deletingRole.id);
               }}
             >
+              {deleteMutation.isPending ? (
+                <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+              ) : null}
               {messages.common.delete}
             </AlertDialogAction>
           </AlertDialogFooter>

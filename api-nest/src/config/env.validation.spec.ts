@@ -8,6 +8,8 @@ const validBaseEnv = {
   DB_PASSWORD: '',
   JWT_SECRET: 'a-very-secure-secret-that-is-at-least-32-bytes',
   CORS_ORIGINS: 'http://localhost:3000',
+  SEED_SUPER_ADMIN_EMAIL: 'superadmin@example.com',
+  SEED_SUPER_ADMIN_PASSWORD: 'ChangeMe12345!',
   SEED_ADMIN_EMAIL: 'admin@example.com',
   SEED_ADMIN_PASSWORD: 'ChangeMe12345!',
 };

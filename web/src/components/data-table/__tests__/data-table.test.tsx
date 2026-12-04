@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DataTable, type SortableColumnMeta } from "../data-table";
 import { StatusBadge } from "@/components/status-badge";
 import { useTableQuery } from "@/hooks/use-table-query";
+import { messages } from "@/lib/i18n/messages";
 
 const replaceMock = vi.fn();
 let currentSearchParams = new URLSearchParams("page=1&limit=20&sortBy=name&sortOrder=asc");
@@ -106,7 +107,7 @@ describe("DataTable URL synchronization and useStatuses", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Active Label")).toBeInTheDocument();
+      expect(screen.getByText(messages.statuses.active)).toBeInTheDocument();
     });
 
     const searchInput = screen.getByRole("searchbox");

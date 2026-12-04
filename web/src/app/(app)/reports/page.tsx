@@ -4,11 +4,12 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ColumnDef } from "@tanstack/react-table";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { DownloadIcon, RefreshCwIcon } from "lucide-react";
+import { DownloadIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Can } from "@/components/auth/can";
 import { PermissionGuard } from "@/components/auth/permission-guard";
 import { DataTable } from "@/components/data-table/data-table";
+import { DatePicker } from "@/components/date-picker";
 import { useAuth } from "@/components/providers/auth-provider";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,6 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -34,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useTableQuery } from "@/hooks/use-table-query";
 import {
   apiDownloadBlob,
@@ -206,19 +207,23 @@ function ReportsContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Input
-            type="date"
-            aria-label={messages.reports.fromDate}
+          <DatePicker
+            ariaLabel={messages.reports.fromDate}
+            placeholder={messages.reports.fromDate}
             value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="w-40"
+            maxDate={toDate}
+            onChange={(val) => {
+              if (val) setFromDate(val);
+            }}
           />
-          <Input
-            type="date"
-            aria-label={messages.reports.toDate}
+          <DatePicker
+            ariaLabel={messages.reports.toDate}
+            placeholder={messages.reports.toDate}
             value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="w-40"
+            minDate={fromDate}
+            onChange={(val) => {
+              if (val) setToDate(val);
+            }}
           />
         </div>
       </div>
@@ -228,7 +233,11 @@ function ReportsContent() {
           <CardHeader className="pb-2">
             <CardDescription>{messages.reports.totalUsers}</CardDescription>
             <CardTitle className="text-2xl">
-              {summary?.users.total ?? "—"}
+              {summaryQuery.isLoading ? (
+                <Skeleton className="h-8 w-16" />
+              ) : (
+                summary?.users.total ?? "—"
+              )}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -236,7 +245,11 @@ function ReportsContent() {
           <CardHeader className="pb-2">
             <CardDescription>{messages.reports.activeUsers}</CardDescription>
             <CardTitle className="text-2xl">
-              {summary?.users.active ?? "—"}
+              {summaryQuery.isLoading ? (
+                <Skeleton className="h-8 w-16" />
+              ) : (
+                summary?.users.active ?? "—"
+              )}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -244,7 +257,11 @@ function ReportsContent() {
           <CardHeader className="pb-2">
             <CardDescription>{messages.reports.inactiveUsers}</CardDescription>
             <CardTitle className="text-2xl">
-              {summary?.users.inactive ?? "—"}
+              {summaryQuery.isLoading ? (
+                <Skeleton className="h-8 w-16" />
+              ) : (
+                summary?.users.inactive ?? "—"
+              )}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -252,7 +269,11 @@ function ReportsContent() {
           <CardHeader className="pb-2">
             <CardDescription>{messages.reports.suspendedUsers}</CardDescription>
             <CardTitle className="text-2xl">
-              {summary?.users.suspended ?? "—"}
+              {summaryQuery.isLoading ? (
+                <Skeleton className="h-8 w-16" />
+              ) : (
+                summary?.users.suspended ?? "—"
+              )}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -260,7 +281,11 @@ function ReportsContent() {
           <CardHeader className="pb-2">
             <CardDescription>{messages.reports.auditEvents}</CardDescription>
             <CardTitle className="text-2xl">
-              {summary?.audit.totalEvents ?? "—"}
+              {summaryQuery.isLoading ? (
+                <Skeleton className="h-8 w-16" />
+              ) : (
+                summary?.audit.totalEvents ?? "—"
+              )}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -271,15 +296,19 @@ function ReportsContent() {
           <CardTitle>{messages.reports.activityByDay}</CardTitle>
         </CardHeader>
         <CardContent>
-          <ChartContainer config={chartConfig} className="h-64 w-full">
-            <BarChart data={summary?.audit.byDay ?? []}>
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="date" tickLine={false} axisLine={false} />
-              <YAxis allowDecimals={false} tickLine={false} axisLine={false} />
-              <ChartTooltip content={<ChartTooltipContent />} />
-              <Bar dataKey="count" fill="var(--color-count)" radius={4} />
-            </BarChart>
-          </ChartContainer>
+          {summaryQuery.isLoading ? (
+            <Skeleton className="h-64 w-full" />
+          ) : (
+            <ChartContainer config={chartConfig} className="h-64 w-full">
+              <BarChart data={summary?.audit.byDay ?? []}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="date" tickLine={false} axisLine={false} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Bar dataKey="count" fill="var(--color-count)" radius={4} />
+              </BarChart>
+            </ChartContainer>
+          )}
         </CardContent>
       </Card>
 
@@ -289,10 +318,14 @@ function ReportsContent() {
             <CardTitle>{messages.reports.requestExport}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap items-end gap-4">
-            <Field className="w-48">
+            <Field className="w-52">
               <FieldLabel>{messages.reports.exportType}</FieldLabel>
               <Select
                 value={exportType}
+                items={{
+                  users_summary: messages.reports.exportTypeUsers,
+                  audit_logs: messages.reports.exportTypeAudit,
+                }}
                 onValueChange={(val) => {
                   if (val === "users_summary" || val === "audit_logs") {
                     setExportType(val);
@@ -300,7 +333,11 @@ function ReportsContent() {
                 }}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue />
+                  <SelectValue>
+                    {exportType === "users_summary"
+                      ? messages.reports.exportTypeUsers
+                      : messages.reports.exportTypeAudit}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {hasPermission("users:read") ? (
@@ -321,6 +358,7 @@ function ReportsContent() {
               <FieldLabel>{messages.reports.exportFormat}</FieldLabel>
               <Select
                 value={exportFormat}
+                items={{ csv: "CSV", xlsx: "XLSX", pdf: "PDF" }}
                 onValueChange={(val) => {
                   if (val === "csv" || val === "xlsx" || val === "pdf") {
                     setExportFormat(val);
@@ -328,7 +366,7 @@ function ReportsContent() {
                 }}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue />
+                  <SelectValue>{exportFormat.toUpperCase()}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="csv">CSV</SelectItem>
@@ -343,6 +381,9 @@ function ReportsContent() {
               disabled={exportMutation.isPending}
               onClick={() => exportMutation.mutate()}
             >
+              {exportMutation.isPending ? (
+                <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+              ) : null}
               {messages.reports.requestExport}
             </Button>
           </CardContent>
@@ -364,7 +405,11 @@ function ReportsContent() {
               })
             }
           >
-            <RefreshCwIcon className="mr-1 size-3.5" />
+            <RefreshCwIcon
+              className={`mr-1 size-3.5 ${
+                exportsQuery.isFetching ? "animate-spin" : ""
+              }`}
+            />
             {messages.reports.refresh}
           </Button>
         </div>

@@ -3,10 +3,16 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ColumnDef } from "@tanstack/react-table";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { PencilIcon, PlusIcon, ShieldIcon, Trash2Icon } from "lucide-react";
+import {
+  Loader2Icon,
+  PencilIcon,
+  PlusIcon,
+  ShieldIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Can } from "@/components/auth/can";
 import { PermissionGuard } from "@/components/auth/permission-guard";
@@ -16,6 +22,7 @@ import {
 } from "@/components/data-table/data-table";
 import { useAuth } from "@/components/providers/auth-provider";
 import { StatusBadge } from "@/components/status-badge";
+import { StatusSelect } from "@/components/status-select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,14 +51,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { useStatuses } from "@/hooks/use-statuses";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useTableQuery } from "@/hooks/use-table-query";
 import { apiPaginatedRequest, apiRequest } from "@/lib/api/client";
 import { ApiClientError, mapApiValidationErrors } from "@/lib/api/errors";
@@ -89,7 +89,6 @@ function UsersContent() {
     sortOrder: "desc",
   });
   const statusFilter = getParam("status");
-  const { statuses } = useStatuses("user");
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserItem | null>(null);
@@ -115,6 +114,15 @@ function UsersContent() {
       lastName: "",
       status: "active",
     },
+  });
+
+  const createStatusValue = useWatch({
+    control: createForm.control,
+    name: "status",
+  });
+  const editStatusValue = useWatch({
+    control: editForm.control,
+    name: "status",
   });
 
   const usersQuery = useQuery({
@@ -380,29 +388,15 @@ function UsersContent() {
         }
         onPageChange={(page) => updateQuery({ page })}
         toolbarSlot={
-          <Select
-            value={statusFilter || "__all__"}
+          <StatusSelect
+            entityType="user"
+            includeAll
+            value={statusFilter}
             onValueChange={(val) =>
-              updateQuery({
-                status: !val || val === "__all__" ? undefined : val,
-                page: 1,
-              })
+              updateQuery({ status: val || undefined, page: 1 })
             }
-          >
-            <SelectTrigger className="w-40" aria-label={messages.common.status}>
-              <SelectValue placeholder={messages.common.allStatuses} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">
-                {messages.common.allStatuses}
-              </SelectItem>
-              {statuses.map((s) => (
-                <SelectItem key={s.id} value={s.code}>
-                  {s.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            className="w-44"
+          />
         }
       />
 
@@ -476,42 +470,36 @@ function UsersContent() {
               </Field>
               <Field>
                 <FieldLabel>{messages.common.status}</FieldLabel>
-                <Select
-                  value={createForm.watch("status")}
-                  onValueChange={(val) => {
-                    if (val) createForm.setValue("status", val);
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {statuses
-                      .filter((s) => s.code !== "suspended")
-                      .map((s) => (
-                        <SelectItem key={s.id} value={s.code}>
-                          {s.label}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                <StatusSelect
+                  entityType="user"
+                  excludeCodes={["suspended"]}
+                  value={createStatusValue}
+                  onValueChange={(val) => createForm.setValue("status", val)}
+                />
               </Field>
               <Field>
                 <FieldLabel>{messages.users.roles}</FieldLabel>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {(rolesListQuery.data?.data ?? []).map((role) => (
-                    <label
-                      key={role.id}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Checkbox
-                        checked={selectedRoleIds.includes(role.id)}
-                        onCheckedChange={() => toggleRoleId(role.id)}
-                      />
-                      <span>{role.displayName}</span>
-                    </label>
-                  ))}
-                </div>
+                {rolesListQuery.isLoading ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Skeleton className="h-5 w-full" />
+                    <Skeleton className="h-5 w-full" />
+                  </div>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {(rolesListQuery.data?.data ?? []).map((role) => (
+                      <label
+                        key={role.id}
+                        className="flex items-center gap-2 text-sm"
+                      >
+                        <Checkbox
+                          checked={selectedRoleIds.includes(role.id)}
+                          onCheckedChange={() => toggleRoleId(role.id)}
+                        />
+                        <span>{role.displayName}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
               </Field>
             </FieldGroup>
             <DialogFooter className="mt-4">
@@ -523,9 +511,14 @@ function UsersContent() {
                 {messages.common.cancel}
               </Button>
               <Button type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending
-                  ? messages.common.saving
-                  : messages.common.create}
+                {createMutation.isPending ? (
+                  <>
+                    <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+                    {messages.common.saving}
+                  </>
+                ) : (
+                  messages.common.create
+                )}
               </Button>
             </DialogFooter>
           </form>
@@ -574,24 +567,12 @@ function UsersContent() {
               </Field>
               <Field>
                 <FieldLabel>{messages.common.status}</FieldLabel>
-                <Select
-                  value={editForm.watch("status")}
+                <StatusSelect
+                  entityType="user"
+                  value={editStatusValue}
                   disabled={editingUser?.id === currentUser?.id}
-                  onValueChange={(val) => {
-                    if (val) editForm.setValue("status", val);
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {statuses.map((s) => (
-                      <SelectItem key={s.id} value={s.code}>
-                        {s.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onValueChange={(val) => editForm.setValue("status", val)}
+                />
               </Field>
             </FieldGroup>
             <DialogFooter className="mt-4">
@@ -603,9 +584,14 @@ function UsersContent() {
                 {messages.common.cancel}
               </Button>
               <Button type="submit" disabled={editMutation.isPending}>
-                {editMutation.isPending
-                  ? messages.common.saving
-                  : messages.common.save}
+                {editMutation.isPending ? (
+                  <>
+                    <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+                    {messages.common.saving}
+                  </>
+                ) : (
+                  messages.common.save
+                )}
               </Button>
             </DialogFooter>
           </form>
@@ -624,18 +610,25 @@ function UsersContent() {
             <DialogTitle>{messages.users.assignRoles}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            {(rolesListQuery.data?.data ?? []).map((role) => (
-              <label key={role.id} className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={selectedRoleIds.includes(role.id)}
-                  onCheckedChange={() => toggleRoleId(role.id)}
-                />
-                <span>{role.displayName}</span>
-                <span className="text-xs text-muted-foreground">
-                  ({role.name})
-                </span>
-              </label>
-            ))}
+            {rolesListQuery.isLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-5 w-full" />
+                <Skeleton className="h-5 w-full" />
+              </div>
+            ) : (
+              (rolesListQuery.data?.data ?? []).map((role) => (
+                <label key={role.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={selectedRoleIds.includes(role.id)}
+                    onCheckedChange={() => toggleRoleId(role.id)}
+                  />
+                  <span>{role.displayName}</span>
+                  <span className="text-xs text-muted-foreground">
+                    ({role.name})
+                  </span>
+                </label>
+              ))
+            )}
           </div>
           <DialogFooter>
             <Button
@@ -650,9 +643,14 @@ function UsersContent() {
               disabled={assignRolesMutation.isPending}
               onClick={() => assignRolesMutation.mutate()}
             >
-              {assignRolesMutation.isPending
-                ? messages.common.saving
-                : messages.common.save}
+              {assignRolesMutation.isPending ? (
+                <>
+                  <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+                  {messages.common.saving}
+                </>
+              ) : (
+                messages.common.save
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -679,10 +677,14 @@ function UsersContent() {
           <AlertDialogFooter>
             <AlertDialogCancel>{messages.common.cancel}</AlertDialogCancel>
             <AlertDialogAction
+              disabled={deleteMutation.isPending}
               onClick={() => {
                 if (deletingUser) deleteMutation.mutate(deletingUser.id);
               }}
             >
+              {deleteMutation.isPending ? (
+                <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+              ) : null}
               {messages.common.delete}
             </AlertDialogAction>
           </AlertDialogFooter>

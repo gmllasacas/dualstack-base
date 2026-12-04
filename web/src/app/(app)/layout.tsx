@@ -47,10 +47,31 @@ export default function AppShellLayout({
 
   if (isLoading || !isAuthenticated) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-6">
-        <div className="w-full max-w-md space-y-3">
-          <Skeleton className="h-8 w-48" />
-          <Skeleton className="h-32 w-full" />
+      <div className="flex min-h-screen w-full">
+        <div className="hidden w-64 shrink-0 border-r p-4 md:flex md:flex-col md:gap-4">
+          <Skeleton className="h-10 w-full" />
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+          </div>
+        </div>
+        <div className="flex flex-1 flex-col">
+          <div className="flex h-14 items-center justify-between border-b px-4">
+            <Skeleton className="h-6 w-36" />
+            <Skeleton className="h-8 w-8 rounded-md" />
+          </div>
+          <div className="flex-1 space-y-4 p-6">
+            <Skeleton className="h-8 w-48" />
+            <div className="grid gap-4 md:grid-cols-4">
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+            <Skeleton className="h-64 w-full" />
+          </div>
         </div>
       </div>
     );

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -286,6 +287,7 @@ export class UsersService {
     meta: RequestMetadata,
   ): Promise<UserItem> {
     const before = await this.findOne(id);
+    this.assertCanManageTargetUser(before, actor);
 
     if (dto.status !== undefined && id === actor.id) {
       throw new ConflictException({
@@ -371,6 +373,7 @@ export class UsersService {
     meta: RequestMetadata,
   ): Promise<UserItem> {
     const before = await this.findOne(id);
+    this.assertCanManageTargetUser(before, actor);
 
     if (id === actor.id) {
       throw new ConflictException({
@@ -426,6 +429,7 @@ export class UsersService {
     meta: RequestMetadata,
   ): Promise<{ success: true }> {
     const before = await this.findOne(id);
+    this.assertCanManageTargetUser(before, actor);
 
     if (id === actor.id) {
       throw new ConflictException({
@@ -477,6 +481,21 @@ export class UsersService {
     });
 
     return { success: true };
+  }
+
+  private assertCanManageTargetUser(
+    target: UserItem,
+    actor: AuthenticatedUser,
+  ): void {
+    const targetsSuperAdmin = target.roles.some(
+      (role) => role.name === 'super_admin',
+    );
+    if (targetsSuperAdmin && !actor.roles.includes('super_admin')) {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'i18n:errors.superAdminProtected',
+      });
+    }
   }
 
   private async insertUserRoles(

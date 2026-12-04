@@ -50,21 +50,31 @@ class SchemaAndSeedTest extends TestCase
 
         $this->assertSame(9, Status::query()->count());
         $this->assertSame(15, Permission::query()->count());
-        $this->assertSame(2, Role::query()->count());
-        $this->assertSame(1, User::query()->count());
+        $this->assertSame(3, Role::query()->count());
+        $this->assertSame(2, User::query()->count());
 
         $superAdmin = Role::query()->where('name', 'super_admin')->firstOrFail();
         $this->assertTrue($superAdmin->is_system);
         $this->assertCount(15, $superAdmin->permissions);
 
+        $adminRole = Role::query()->where('name', 'admin')->firstOrFail();
+        $this->assertFalse($adminRole->is_system);
+        $this->assertCount(15, $adminRole->permissions);
+
         $viewer = Role::query()->where('name', 'viewer')->firstOrFail();
         $this->assertFalse($viewer->is_system);
         $this->assertSame(['clients:read', 'reports:read'], $viewer->permissions->pluck('key')->sort()->values()->all());
 
+        $superAdminUser = User::query()->where('email', 'superadmin@example.com')->firstOrFail();
+        $this->assertSame(1, $superAdminUser->token_version);
+        $this->assertTrue(Hash::check('ChangeMe123!Strong', $superAdminUser->password_hash));
+        $this->assertSame(['super_admin'], $superAdminUser->roles->pluck('name')->all());
+        $this->assertSame('active', $superAdminUser->status->code);
+
         $admin = User::query()->where('email', 'admin@example.com')->firstOrFail();
         $this->assertSame(1, $admin->token_version);
         $this->assertTrue(Hash::check('ChangeMe123!Strong', $admin->password_hash));
-        $this->assertSame(['super_admin'], $admin->roles->pluck('name')->all());
+        $this->assertSame(['admin'], $admin->roles->pluck('name')->all());
         $this->assertSame('active', $admin->status->code);
 
         // Verify UUID v7 format (version nibble '7' at index 14) on all seeded/model records.

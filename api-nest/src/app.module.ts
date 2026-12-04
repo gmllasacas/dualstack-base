@@ -87,6 +87,8 @@ import { UsersModule } from './modules/users/users.module.js';
           password: config.get('DB_PASSWORD', { infer: true }),
           autoLoadEntities: true,
           synchronize: false,
+          retryAttempts: 0,
+          retryDelay: 1000,
         };
 
         if (dbConnection === 'mysql') {
@@ -94,12 +96,16 @@ import { UsersModule } from './modules/users/users.module.js';
             type: 'mysql' as const,
             ...shared,
             timezone: 'Z',
+            connectTimeout: 5000,
           };
         }
 
         return {
           type: 'postgres' as const,
           ...shared,
+          extra: {
+            connectionTimeoutMillis: 5000,
+          },
         };
       },
     }),

@@ -15,7 +15,16 @@ const commaSeparatedList = z
       .filter((item) => item.length > 0),
   );
 
-export const envSchema = z
+export const seedPasswordSchema = (varName: string) =>
+  z
+    .string()
+    .min(10, `${varName} must be at least 10 characters`)
+    .refine(
+      (value) => Buffer.byteLength(value, 'utf8') <= 72,
+      `${varName} must not exceed 72 UTF-8 bytes`,
+    );
+
+const envSchema = z
   .object({
     APP_NAME: z.string().min(1).default('Project Base'),
     APP_SLUG: z
@@ -68,14 +77,10 @@ export const envSchema = z
     SWAGGER_ENABLED: booleanString('false'),
     HEALTH_DETAILS: booleanString('false'),
 
+    SEED_SUPER_ADMIN_EMAIL: z.string().email(),
+    SEED_SUPER_ADMIN_PASSWORD: seedPasswordSchema('SEED_SUPER_ADMIN_PASSWORD'),
     SEED_ADMIN_EMAIL: z.string().email(),
-    SEED_ADMIN_PASSWORD: z
-      .string()
-      .min(10, 'SEED_ADMIN_PASSWORD must be at least 10 characters')
-      .refine(
-        (value) => Buffer.byteLength(value, 'utf8') <= 72,
-        'SEED_ADMIN_PASSWORD must not exceed 72 UTF-8 bytes',
-      ),
+    SEED_ADMIN_PASSWORD: seedPasswordSchema('SEED_ADMIN_PASSWORD'),
 
     STORAGE_LOG_PATH: z.string().min(1).default('./storage/logs'),
     STORAGE_EXPORT_PATH: z.string().min(1).default('./storage/exports'),

@@ -159,6 +159,13 @@ export const CANONICAL_ROLES: CanonicalRoleSeed[] = [
     permissionKeys: CANONICAL_PERMISSIONS.map((perm) => perm.key),
   },
   {
+    name: 'admin',
+    displayName: 'Admin',
+    description: 'Administrative access without super_admin privileges',
+    isSystem: false,
+    permissionKeys: CANONICAL_PERMISSIONS.map((perm) => perm.key),
+  },
+  {
     name: 'viewer',
     displayName: 'Viewer',
     description: 'Read-only access to clients and reports',

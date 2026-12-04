@@ -6,6 +6,7 @@ import { type ColumnDef } from "@tanstack/react-table";
 import { EyeIcon } from "lucide-react";
 import { PermissionGuard } from "@/components/auth/permission-guard";
 import { DataTable } from "@/components/data-table/data-table";
+import { DatePicker } from "@/components/date-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -150,19 +151,21 @@ function AuditLogsContent() {
               }
               className="w-36"
             />
-            <Input
-              type="date"
-              aria-label={messages.audit.fromDate}
+            <DatePicker
+              ariaLabel={messages.audit.fromDate}
+              placeholder={messages.audit.fromDate}
               value={fromFilter}
-              onChange={(e) => updateQuery({ from: e.target.value, page: 1 })}
-              className="w-40"
+              maxDate={toFilter || undefined}
+              allowClear
+              onChange={(val) => updateQuery({ from: val || undefined, page: 1 })}
             />
-            <Input
-              type="date"
-              aria-label={messages.audit.toDate}
+            <DatePicker
+              ariaLabel={messages.audit.toDate}
+              placeholder={messages.audit.toDate}
               value={toFilter}
-              onChange={(e) => updateQuery({ to: e.target.value, page: 1 })}
-              className="w-40"
+              minDate={fromFilter || undefined}
+              allowClear
+              onChange={(val) => updateQuery({ to: val || undefined, page: 1 })}
             />
           </div>
         }
