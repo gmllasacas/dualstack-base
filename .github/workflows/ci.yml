@@ -1,0 +1,435 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24"
+  PHP_VERSION: "8.4"
+
+jobs:
+  supply-chain:
+    name: Supply Chain & Lockfiles
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify committed lockfiles
+        run: |
+          for file in \
+            api-nest/package-lock.json \
+            api-laravel/composer.lock \
+            web/package-lock.json \
+            common-tests/e2e/package-lock.json; do
+            if [ ! -f "$file" ]; then
+              echo "Missing required lockfile: $file"
+              exit 1
+            fi
+          done
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Audit api-nest dependencies
+        working-directory: api-nest
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+
+      - name: Audit web dependencies
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+
+      - name: Audit common-tests/e2e dependencies
+        working-directory: common-tests/e2e
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          tools: composer:v2
+
+      - name: Audit api-laravel dependencies
+        working-directory: api-laravel
+        run: |
+          composer install --no-interaction --prefer-dist --no-scripts
+          composer audit
+
+  nest-quality:
+    name: NestJS Lint, Build & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: api-nest/package-lock.json
+
+      - name: Install dependencies
+        working-directory: api-nest
+        run: npm ci
+
+      - name: Lint
+        working-directory: api-nest
+        run: npm run lint
+
+      - name: Build (typecheck)
+        working-directory: api-nest
+        run: npm run build
+
+      - name: Unit tests
+        working-directory: api-nest
+        run: npm test
+
+  laravel-quality:
+    name: Laravel Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, xml, ctype, json, pdo_sqlite, gd
+          tools: composer:v2
+
+      - name: Install dependencies
+        working-directory: api-laravel
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Check code style (Pint)
+        working-directory: api-laravel
+        run: ./vendor/bin/pint --test
+
+      - name: Unit tests
+        working-directory: api-laravel
+        run: php artisan test --testsuite=Unit
+
+  web-quality:
+    name: Web Lint, Typecheck, Unit Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            common-tests/e2e/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Lint web
+        working-directory: web
+        run: npm run lint
+
+      - name: Typecheck web
+        working-directory: web
+        run: npm run typecheck
+
+      - name: Unit tests web
+        working-directory: web
+        run: npm test
+
+      - name: Build web
+        working-directory: web
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:3001/api/v1
+          NEXT_PUBLIC_LOCALE: es
+          NEXT_PUBLIC_APP_NAME: Project Base
+        run: npm run build
+
+      - name: Typecheck E2E suite
+        working-directory: common-tests/e2e
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+
+  e2e-postgres:
+    name: E2E Parity (postgres + ${{ matrix.backend }})
+    needs: [supply-chain, nest-quality, laravel-quality, web-quality]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [nest, laravel]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: app_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d app_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      APP_NAME: Project Base
+      APP_SLUG: app
+      APP_ENV: local
+      APP_LOCALE: es
+      APP_PORT: "3001"
+      APP_URL: http://localhost:3001
+      DB_CONNECTION: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_DATABASE: app_test
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "6379"
+      REDIS_CLIENT: predis
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      JWT_ALGORITHM: HS256
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-bytes-long-2026
+      JWT_ISSUER: app-api
+      JWT_AUDIENCE: app-web
+      REFRESH_COOKIE_NAME: refresh_token
+      COOKIE_SECURE: "false"
+      COOKIE_SAMESITE: lax
+      CORS_ORIGINS: http://localhost:3000
+      TRUST_PROXY: 127.0.0.1,::1
+      SWAGGER_ENABLED: "false"
+      HEALTH_DETAILS: "true"
+      SEED_SUPER_ADMIN_EMAIL: superadmin@example.com
+      SEED_SUPER_ADMIN_PASSWORD: ChangeMe12345!
+      SEED_ADMIN_EMAIL: admin@example.com
+      SEED_ADMIN_PASSWORD: ChangeMe12345!
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api/v1
+      NEXT_PUBLIC_LOCALE: es
+      NEXT_PUBLIC_APP_NAME: Project Base
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup PHP (Laravel)
+        if: matrix.backend == 'laravel'
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, xml, ctype, json, pdo_pgsql, gd, zip
+          tools: composer:v2
+
+      - name: Install & build web
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Prepare NestJS backend
+        if: matrix.backend == 'nest'
+        working-directory: api-nest
+        run: |
+          npm ci
+          npm run build
+          node dist/database/migrate.js
+          node dist/database/seed.js
+
+      - name: Prepare Laravel backend
+        if: matrix.backend == 'laravel'
+        working-directory: api-laravel
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp -n .env.example .env || true
+          php artisan key:generate --force
+          php artisan migrate --force
+          php artisan db:seed --force
+
+      - name: Install Playwright & Chromium
+        working-directory: common-tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E against ${{ matrix.backend }} (postgres)
+        working-directory: common-tests/e2e
+        run: node scripts/run-e2e.mjs --backend=${{ matrix.backend }} --no-reset --db=app_test
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-postgres-${{ matrix.backend }}
+          path: |
+            common-tests/e2e/playwright-report
+            common-tests/e2e/test-results
+          retention-days: 7
+
+  e2e-mysql:
+    name: E2E Parity (mysql + ${{ matrix.backend }})
+    needs: [supply-chain, nest-quality, laravel-quality, web-quality]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [nest, laravel]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: app_test
+          MYSQL_ROOT_PASSWORD: root_dev_password
+        ports:
+          - 3306:3306
+        options: >-
+          --character-set-server=utf8mb4
+          --collation-server=utf8mb4_unicode_ci
+          --health-cmd="mysqladmin ping -h localhost -u root -proot_dev_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+    env:
+      APP_NAME: Project Base
+      APP_SLUG: app
+      APP_ENV: local
+      APP_LOCALE: es
+      APP_PORT: "3001"
+      APP_URL: http://localhost:3001
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: app_test
+      DB_USERNAME: root
+      DB_PASSWORD: root_dev_password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "6379"
+      REDIS_CLIENT: predis
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      JWT_ALGORITHM: HS256
+      JWT_SECRET: ci-test-jwt-secret-key-at-least-32-bytes-long-2026
+      JWT_ISSUER: app-api
+      JWT_AUDIENCE: app-web
+      REFRESH_COOKIE_NAME: refresh_token
+      COOKIE_SECURE: "false"
+      COOKIE_SAMESITE: lax
+      CORS_ORIGINS: http://localhost:3000
+      TRUST_PROXY: 127.0.0.1,::1
+      SWAGGER_ENABLED: "false"
+      HEALTH_DETAILS: "true"
+      SEED_SUPER_ADMIN_EMAIL: superadmin@example.com
+      SEED_SUPER_ADMIN_PASSWORD: ChangeMe12345!
+      SEED_ADMIN_EMAIL: admin@example.com
+      SEED_ADMIN_PASSWORD: ChangeMe12345!
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api/v1
+      NEXT_PUBLIC_LOCALE: es
+      NEXT_PUBLIC_APP_NAME: Project Base
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup PHP (Laravel)
+        if: matrix.backend == 'laravel'
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, xml, ctype, json, pdo_mysql, gd, zip
+          tools: composer:v2
+
+      - name: Install & build web
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Prepare NestJS backend
+        if: matrix.backend == 'nest'
+        working-directory: api-nest
+        run: |
+          npm ci
+          npm run build
+          node dist/database/migrate.js
+          node dist/database/seed.js
+
+      - name: Prepare Laravel backend
+        if: matrix.backend == 'laravel'
+        working-directory: api-laravel
+        run: |
+          composer install --no-interaction --prefer-dist
+          cp -n .env.example .env || true
+          php artisan key:generate --force
+          php artisan migrate --force
+          php artisan db:seed --force
+
+      - name: Install Playwright & Chromium
+        working-directory: common-tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E against ${{ matrix.backend }} (mysql)
+        working-directory: common-tests/e2e
+        run: node scripts/run-e2e.mjs --backend=${{ matrix.backend }} --no-reset --db=app_test
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-mysql-${{ matrix.backend }}
+          path: |
+            common-tests/e2e/playwright-report
+            common-tests/e2e/test-results
+          retention-days: 7
