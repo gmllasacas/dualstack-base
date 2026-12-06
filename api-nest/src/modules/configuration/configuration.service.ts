@@ -78,18 +78,17 @@ function toCamelKey(key: string): string {
   return key.replace(/[._-]([a-zA-Z0-9])/g, (_, ch: string) => ch.toUpperCase());
 }
 
-function isSafeUrlOrPath(raw: string): boolean {
+const LOCAL_ASSET_PATH_REGEX =
+  /^\/(?!\/)[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/;
+
+function isLocalAssetPath(raw: string): boolean {
   const trimmed = raw.trim();
   if (trimmed === '') return true;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-    return true;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
+  if (!LOCAL_ASSET_PATH_REGEX.test(trimmed)) {
     return false;
   }
+  const segments = trimmed.split('/');
+  return !segments.includes('.') && !segments.includes('..');
 }
 
 @Injectable()
@@ -400,8 +399,8 @@ export class ConfigurationService {
   ): string | null {
     switch (valueType) {
       case 'url':
-        if (!isSafeUrlOrPath(value)) {
-          return 'Must be a valid http(s) URL or relative path starting with "/"';
+        if (!isLocalAssetPath(value)) {
+          return 'Must be a valid local asset path starting with "/" (external URLs are not allowed)';
         }
         return null;
       case 'boolean':

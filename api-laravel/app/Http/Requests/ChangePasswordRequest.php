@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Services\ConfigurationService;
 use App\Support\PasswordPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ChangePasswordRequest extends FormRequest
 {
+    private ?int $resolvedMinLength = null;
+
     public function authorize(): bool
     {
         return true;
@@ -19,7 +22,7 @@ class ChangePasswordRequest extends FormRequest
     {
         return [
             'currentPassword' => ['required', 'string'],
-            'newPassword' => PasswordPolicy::rules(),
+            'newPassword' => PasswordPolicy::rules($this->minLength()),
         ];
     }
 
@@ -29,7 +32,12 @@ class ChangePasswordRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'newPassword.min' => __('api.validation.passwordMinLength'),
+            'newPassword.min' => __('api.validation.passwordMinLength', ['minLength' => $this->minLength()]),
         ];
+    }
+
+    private function minLength(): int
+    {
+        return $this->resolvedMinLength ??= PasswordPolicy::resolveMinLength(app(ConfigurationService::class));
     }
 }

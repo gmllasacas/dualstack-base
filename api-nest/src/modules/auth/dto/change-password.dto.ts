@@ -3,7 +3,7 @@ import { IsNotEmpty, IsString, MinLength } from 'class-validator';
 import {
   MaxUtf8Bytes,
   PASSWORD_MAX_UTF8_BYTES,
-  PASSWORD_MIN_LENGTH,
+  PASSWORD_MIN_FLOOR,
 } from '../../../common/utils/password.util.js';
 
 export class ChangePasswordDto {
@@ -12,9 +12,9 @@ export class ChangePasswordDto {
   @IsNotEmpty()
   currentPassword!: string;
 
-  @ApiProperty({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_UTF8_BYTES })
+  @ApiProperty({ minLength: PASSWORD_MIN_FLOOR, maxLength: PASSWORD_MAX_UTF8_BYTES })
   @IsString()
-  @MinLength(PASSWORD_MIN_LENGTH, {
+  @MinLength(PASSWORD_MIN_FLOOR, {
     message: 'i18n:validation.passwordMinLength',
   })
   @MaxUtf8Bytes(PASSWORD_MAX_UTF8_BYTES, {

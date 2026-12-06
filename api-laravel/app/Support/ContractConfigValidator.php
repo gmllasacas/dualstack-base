@@ -37,5 +37,31 @@ final class ContractConfigValidator
         if ($sameSite === 'none' && ! $cookieSecure) {
             throw new InvalidArgumentException('COOKIE_SECURE must be true when COOKIE_SAMESITE=none.');
         }
+
+        if (config('app.env') === 'production') {
+            if ((bool) config('app.debug', false)) {
+                throw new InvalidArgumentException('APP_DEBUG must be false in production.');
+            }
+            if ((bool) config('contract.swagger_enabled', false)) {
+                throw new InvalidArgumentException('SWAGGER_ENABLED must be false in production.');
+            }
+            if ((bool) config('contract.health_details', false)) {
+                throw new InvalidArgumentException('HEALTH_DETAILS must be false in production.');
+            }
+            if (
+                str_starts_with($jwtSecret, 'CHANGE_ME')
+                || str_starts_with($jwtSecret, 'replace-with-')
+                || str_starts_with($jwtSecret, 'dev-local-jwt-secret')
+                || str_starts_with($jwtSecret, 'test-')
+            ) {
+                throw new InvalidArgumentException('JWT_SECRET must be rotated from placeholder defaults in production.');
+            }
+            if (
+                config('contract.seed_super_admin.password') === 'ChangeMe12345!'
+                || config('contract.seed_admin.password') === 'ChangeMe12345!'
+            ) {
+                throw new InvalidArgumentException('Default seed passwords must be rotated in production.');
+            }
+        }
     }
 }

@@ -104,73 +104,59 @@ export class RefreshTokensService {
     const tokenHash = hashRefreshToken(rawToken);
     const now = new Date();
 
-    const existing = await this.dataSource
-      .createQueryBuilder()
-      .select([
-        'rt.id AS "id"',
-        'rt.user_id AS "userId"',
-        'rt.family_id AS "familyId"',
-        'rt.expires_at AS "expiresAt"',
-        'rt.revoked_at AS "revokedAt"',
-        'rt.remember_me AS "rememberMe"',
-      ])
-      .from('refresh_tokens', 'rt')
-      .where('rt.token_hash = :tokenHash', { tokenHash })
-      .getRawOne<RefreshTokenRow>();
+    const outcome = await this.dataSource.transaction(async (manager) => {
+      const existing = await manager
+        .createQueryBuilder()
+        .select([
+          'rt.id AS "id"',
+          'rt.user_id AS "userId"',
+          'rt.family_id AS "familyId"',
+          'rt.expires_at AS "expiresAt"',
+          'rt.revoked_at AS "revokedAt"',
+          'rt.remember_me AS "rememberMe"',
+        ])
+        .from('refresh_tokens', 'rt')
+        .where('rt.token_hash = :tokenHash', { tokenHash })
+        .setLock('pessimistic_write')
+        .getRawOne<RefreshTokenRow>();
 
-    if (!existing) {
-      throw new UnauthorizedException({
-        code: ERROR_CODES.UNAUTHORIZED,
-        message: 'i18n:errors.unauthorized',
-      });
-    }
+      if (!existing) {
+        return { status: 'unauthorized' as const };
+      }
 
-    if (existing.revokedAt !== null) {
-      await this.handleReuseDetected(existing, meta, now);
-      throw new UnauthorizedException({
-        code: ERROR_CODES.UNAUTHORIZED,
-        message: 'i18n:errors.unauthorized',
-      });
-    }
+      if (existing.revokedAt !== null) {
+        await this.revokeFamilyForReuse(existing, meta, now, manager);
+        return { status: 'unauthorized' as const };
+      }
 
-    const expiresAt =
-      existing.expiresAt instanceof Date
-        ? existing.expiresAt
-        : new Date(existing.expiresAt);
-    if (expiresAt <= now) {
-      throw new UnauthorizedException({
-        code: ERROR_CODES.UNAUTHORIZED,
-        message: 'i18n:errors.unauthorized',
-      });
-    }
+      const expiresAt =
+        existing.expiresAt instanceof Date
+          ? existing.expiresAt
+          : new Date(existing.expiresAt);
+      if (expiresAt <= now) {
+        return { status: 'unauthorized' as const };
+      }
 
-    const userRow = await this.dataSource
-      .createQueryBuilder()
-      .select(['u.id AS "id"', 's.code AS "status"'])
-      .from('users', 'u')
-      .innerJoin('statuses', 's', 's.id = u.status_id')
-      .where('u.id = :userId AND u.deleted_at IS NULL', {
-        userId: existing.userId,
-      })
-      .getRawOne<{ id: string; status: string }>();
+      const userRow = await manager
+        .createQueryBuilder()
+        .select(['u.id AS "id"', 's.code AS "status"'])
+        .from('users', 'u')
+        .innerJoin('statuses', 's', 's.id = u.status_id')
+        .where('u.id = :userId AND u.deleted_at IS NULL', {
+          userId: existing.userId,
+        })
+        .getRawOne<{ id: string; status: string }>();
 
-    if (!userRow) {
-      await this.revokeTokenById(existing.id, now);
-      throw new UnauthorizedException({
-        code: ERROR_CODES.UNAUTHORIZED,
-        message: 'i18n:errors.unauthorized',
-      });
-    }
+      if (!userRow) {
+        await this.revokeTokenById(existing.id, now, manager);
+        return { status: 'unauthorized' as const };
+      }
 
-    if (userRow.status !== 'active') {
-      await this.revokeTokenById(existing.id, now);
-      throw new ForbiddenException({
-        code: ERROR_CODES.FORBIDDEN,
-        message: 'i18n:errors.accountInactive',
-      });
-    }
+      if (userRow.status !== 'active') {
+        await this.revokeTokenById(existing.id, now, manager);
+        return { status: 'inactive' as const };
+      }
 
-    const issuedToken = await this.dataSource.transaction(async (manager) => {
       const next = await this.issueToken(
         existing.userId,
         meta,
@@ -190,18 +176,33 @@ export class RefreshTokensService {
         .execute();
 
       if (!updateResult.affected) {
-        throw new UnauthorizedException({
-          code: ERROR_CODES.UNAUTHORIZED,
-          message: 'i18n:errors.unauthorized',
-        });
+        return { status: 'unauthorized' as const };
       }
 
-      return next;
+      return {
+        status: 'rotated' as const,
+        userId: existing.userId,
+        issuedToken: next,
+      };
     });
 
+    if (outcome.status === 'inactive') {
+      throw new ForbiddenException({
+        code: ERROR_CODES.FORBIDDEN,
+        message: 'i18n:errors.accountInactive',
+      });
+    }
+
+    if (outcome.status !== 'rotated') {
+      throw new UnauthorizedException({
+        code: ERROR_CODES.UNAUTHORIZED,
+        message: 'i18n:errors.unauthorized',
+      });
+    }
+
     return {
-      userId: existing.userId,
-      issuedToken,
+      userId: outcome.userId,
+      issuedToken: outcome.issuedToken,
     };
   }
 
@@ -233,8 +234,13 @@ export class RefreshTokensService {
       .execute();
   }
 
-  private async revokeTokenById(id: string, now: Date): Promise<void> {
-    await this.dataSource
+  private async revokeTokenById(
+    id: string,
+    now: Date,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const executor = manager ?? this.dataSource.manager;
+    await executor
       .createQueryBuilder()
       .update('refresh_tokens')
       .set({ revoked_at: now })
@@ -242,36 +248,35 @@ export class RefreshTokensService {
       .execute();
   }
 
-  private async handleReuseDetected(
+  private async revokeFamilyForReuse(
     token: RefreshTokenRow,
     meta: RequestMetadata,
     now: Date,
+    manager: EntityManager,
   ): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
-      await manager
-        .createQueryBuilder()
-        .update('refresh_tokens')
-        .set({ revoked_at: now })
-        .where('family_id = :familyId AND revoked_at IS NULL', {
-          familyId: token.familyId,
-        })
-        .execute();
+    await manager
+      .createQueryBuilder()
+      .update('refresh_tokens')
+      .set({ revoked_at: now })
+      .where('family_id = :familyId AND revoked_at IS NULL', {
+        familyId: token.familyId,
+      })
+      .execute();
 
-      await this.auditService.record(
-        {
-          actorId: token.userId,
-          action: 'AUTH_TOKEN_REUSE_DETECTED',
-          resourceType: 'refresh_token',
-          resourceId: token.id,
-          metadata: {
-            familyId: token.familyId,
-          },
-          ipAddress: meta.ipAddress,
-          userAgent: meta.userAgent,
-          requestId: meta.requestId,
+    await this.auditService.record(
+      {
+        actorId: token.userId,
+        action: 'AUTH_TOKEN_REUSE_DETECTED',
+        resourceType: 'refresh_token',
+        resourceId: token.id,
+        metadata: {
+          familyId: token.familyId,
         },
-        manager,
-      );
-    });
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        requestId: meta.requestId,
+      },
+      manager,
+    );
   }
 }

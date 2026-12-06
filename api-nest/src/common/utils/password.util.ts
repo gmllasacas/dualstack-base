@@ -1,11 +1,15 @@
+import { UnprocessableEntityException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import {
   registerDecorator,
   type ValidationArguments,
   type ValidationOptions,
 } from 'class-validator';
+import { ERROR_CODES } from '../constants/error-codes.js';
+import type { I18nService } from '../i18n/i18n.service.js';
 
 export const BCRYPT_COST = 12;
+export const PASSWORD_MIN_FLOOR = 8;
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_UTF8_BYTES = 72;
 
@@ -22,6 +26,53 @@ export async function verifyPassword(
   hash: string,
 ): Promise<boolean> {
   return bcrypt.compare(plain, hash);
+}
+
+/**
+ * Resolves the configured minimum password length from DB configuration,
+ * clamped to [PASSWORD_MIN_FLOOR, PASSWORD_MAX_UTF8_BYTES].
+ */
+export async function resolvePasswordMinLength(configurationService?: {
+  getNumber(key: string, defaultValue: number): Promise<number>;
+}): Promise<number> {
+  const raw = configurationService
+    ? await configurationService.getNumber(
+        'security.password_min_length',
+        PASSWORD_MIN_LENGTH,
+      )
+    : PASSWORD_MIN_LENGTH;
+  return Math.max(
+    PASSWORD_MIN_FLOOR,
+    Math.min(PASSWORD_MAX_UTF8_BYTES, Math.trunc(raw)),
+  );
+}
+
+/**
+ * Enforces the dynamic minimum password length policy and throws 422 VALIDATION_ERROR on failure.
+ */
+export async function assertPasswordMinLength(
+  password: string,
+  field: string,
+  configurationService?: {
+    getNumber(key: string, defaultValue: number): Promise<number>;
+  },
+  i18n?: I18nService,
+): Promise<void> {
+  const minLength = await resolvePasswordMinLength(configurationService);
+  if (password.length < minLength) {
+    throw new UnprocessableEntityException({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      message: 'i18n:errors.validationFailed',
+      details: [
+        {
+          field,
+          message:
+            i18n?.translate('validation.passwordMinLength', { minLength }) ??
+            `Password must be at least ${minLength} characters long`,
+        },
+      ],
+    });
+  }
 }
 
 /**

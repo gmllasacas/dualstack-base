@@ -27,6 +27,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { Public } from '../../common/decorators/public.decorator.js';
+import { ThrottleConfigKey } from '../../common/throttler/app-throttler.guard.js';
 import type { UploadedImageFile } from '../../common/utils/image-upload.util.js';
 import { extractRequestMetadata } from '../../common/utils/request-context.util.js';
 import type { AppEnv } from '../../config/env.validation.js';
@@ -54,6 +55,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @ThrottleConfigKey('security.login_rate_limit', 3, 100)
   @ApiOperation({ summary: 'Authenticate with email and password' })
   async login(
     @Body() dto: LoginDto,
@@ -197,6 +199,7 @@ export class AuthController {
   }
 
   @Post('me/avatar')
+  @HttpCode(200)
   @ApiBearerAuth()
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(

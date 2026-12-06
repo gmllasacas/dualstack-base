@@ -572,7 +572,7 @@ Stores application, branding, general/regional, system, security, legal, and rep
   - Request: `{ "entries": [ { "key": "site.title", "value": "Acme Portal" } ] }`
   - Rules:
     - Unknown `key` returns `422 VALIDATION_ERROR`.
-    - Values are validated against `value_type`: `url` values (such as `site.icon` and `site.logo`) MUST be `null`/empty, a `/`-rooted relative path, or an `https://` / `http://` URL (rejecting `javascript:`, `vbscript:`, or `data:text/html` XSS schemes with `422 VALIDATION_ERROR`).
+    - Values are validated against `value_type`: `url` values (such as `site.icon`, `site.logo`, and `site.login_image`) MUST be `null`/empty or a safe local `/`-rooted asset path (rejecting external `http://` / `https://` URLs, protocol-relative `//` paths, `..` traversal, and `javascript:`, `vbscript:`, or `data:` XSS schemes with `422 VALIDATION_ERROR`).
   - `200 OK`: Updated list of affected configuration entries.
   - Audit: `CONFIGURATION_UPDATED` (with `before` / `after` diff).
 - **`POST /api/v1/configuration/logo`** (`configuration:update`, `multipart/form-data` field `file`)

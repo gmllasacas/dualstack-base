@@ -67,9 +67,9 @@ describe('Auth & Session (e2e)', () => {
     expect(user).toMatchObject({
       email: 'admin@example.com',
       status: 'active',
-      roles: ['super_admin'],
+      roles: ['admin'],
     });
-    expect(user.permissions).toHaveLength(15);
+    expect(user.permissions).toHaveLength(17);
 
     const meRes = await request(app.getHttpServer())
       .get('/api/v1/auth/me')
@@ -78,7 +78,7 @@ describe('Auth & Session (e2e)', () => {
 
     expect(meRes.body.data).toMatchObject({
       email: 'admin@example.com',
-      roles: ['super_admin'],
+      roles: ['admin'],
     });
     expect(meRes.body.data.passwordHash).toBeUndefined();
     expect(meRes.body.data.tokenVersion).toBeUndefined();
@@ -247,5 +247,46 @@ describe('Auth & Session (e2e)', () => {
         password: 'NewSecurePassword123!',
       })
       .expect(200);
+  });
+
+  it('serializes concurrent refresh requests and rejects duplicate email changes with 409', async () => {
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'superadmin@example.com',
+        password: 'ChangeMe12345!',
+      })
+      .expect(200);
+
+    const accessToken = loginRes.body.data.accessToken as string;
+    const rawRefresh = extractCookieValue(
+      loginRes.headers['set-cookie'],
+      'refresh_token',
+    );
+
+    const [r1, r2] = await Promise.all([
+      request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Origin', TEST_ALLOWED_ORIGIN)
+        .set('X-Requested-With', 'fetch')
+        .set('Cookie', `refresh_token=${rawRefresh}`),
+      request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Origin', TEST_ALLOWED_ORIGIN)
+        .set('X-Requested-With', 'fetch')
+        .set('Cookie', `refresh_token=${rawRefresh}`),
+    ]);
+    const statuses = [r1.status, r2.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 401]);
+
+    const dupEmailRes = await request(app.getHttpServer())
+      .patch('/api/v1/auth/me/email')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        email: 'admin@example.com',
+        currentPassword: 'ChangeMe12345!',
+      })
+      .expect(409);
+    expect(dupEmailRes.body.error.code).toBe('CONFLICT');
   });
 });

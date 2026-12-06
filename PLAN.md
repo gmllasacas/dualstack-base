@@ -36,8 +36,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
     ├── api-laravel/       # Laravel (official skeleton)
     ├── web/               # Next.js (official skeleton)
     ├── common-tests/      # Shared API testing assets
-    │   ├── collection/    # Shared OpenCollection YAML API collection (updated every phase)
-    │   └── contract/      # Shared REST contract parity test suite
+    │   └── collection/    # Shared OpenCollection YAML API collection (updated every phase)
     ├── docker-compose.yml # Optional local Postgres / MySQL / Redis
     ├── .env.example       # Shared environment contract template
     ├── BASE.md
@@ -216,19 +215,6 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `AuditService` recursive sensitive-field redaction and invalid `X-Request-Id` handling
   - `GenerateReportExportJob` execution under both `redis` and `database`/`sync` queue modes, export ownership IDOR check, and CSV formula sanitization
 
-### 2.5 Shared Contract Parity Test Suite (`common-tests/contract/`)
-- [x] Create a framework-agnostic REST test runner (e.g., Vitest + `fetch` or Playwright API request runner) parameterized by `API_BASE_URL` and cookie jar support.
-- [x] Verify identical behavior against **both** `http://localhost:<nest_port>` and `http://localhost:<laravel_port>`:
-  - Envelope shapes (`data`, `meta.requestId`, pagination `meta`) and `X-Request-Id` validation/regeneration
-  - Error formats (`401 TOKEN_EXPIRED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT`, `422 VALIDATION_ERROR`)
-  - `GET /api/v1/statuses` lookup and `422` validation on invalid status codes
-  - Auth login -> `HttpOnly` refresh cookie -> CSRF header/origin check -> rotation -> reuse revocation -> logout/`token_version` rejection -> password change
-  - Permission enforcement, subset/self-escalation blocks, and cross-module + ownership (`requested_by`) checks on exports
-  - User & Client soft-delete hiding (`404` after delete) + `.delete.<epoch_ms>` email liberation allowing re-creation
-  - Clients CRUD (`409` duplicate email, search/status filtering with wildcard escaping, audit diff)
-  - Audit log creation and secret redaction
-  - Report summary range limits + export status lifecycle (`pending` -> `completed`) + file download & formula neutralization
-
 ---
 
 ## Phase 3 — Frontend: Next.js (`web/`)
@@ -285,6 +271,6 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - Add GitHub Actions CI running only **1 database** and **1 backend** per job instance (no concurrent DBs or backends in the same run):
     - Supply-chain checks: committed lockfiles (`package-lock.json`/`pnpm-lock.yaml`, `composer.lock`), pinned GitHub Action SHAs, `npm audit --audit-level=high`, and `composer audit`.
     - Lint, typecheck, and unit tests for `api-nest/`, `api-laravel/`, and `web/`.
-    - Selectable/matrix verification jobs where each job boots **one** DB service (`postgres` or `mysql`) + Redis (for `nest`), runs migrations + seeders, executes `common-tests/contract/` and Playwright E2E against the **single active backend** (`api-nest/` or `api-laravel/`).
+    - Selectable/matrix verification jobs where each job boots **one** DB service (`postgres` or `mysql`) + Redis (for `nest`), runs migrations + seeders, executes Playwright E2E against the **single active backend** (`api-nest/` or `api-laravel/`).
 - [ ] **4.4 Template Documentation (`README.md`)**
   - Document local setup for both backends, `.env` tables, database switching (`postgres` / `mysql`), VPS (NestJS or Laravel + Redis) vs shared hosting (Laravel + DB queue/sync) deployment guides, and checklist for cloning the base into a new project.

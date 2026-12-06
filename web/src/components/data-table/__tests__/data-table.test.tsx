@@ -112,7 +112,7 @@ describe("DataTable URL synchronization and useStatuses", () => {
 
     const searchInput = screen.getByRole("searchbox");
     await user.type(searchInput, "acme");
-    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.click(screen.getByRole("button", { name: messages.common.search }));
     expect(replaceMock).toHaveBeenCalledWith(
       expect.stringContaining("search=acme"),
       { scroll: false }
@@ -124,7 +124,7 @@ describe("DataTable URL synchronization and useStatuses", () => {
       { scroll: false }
     );
 
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: messages.common.next }));
     expect(replaceMock).toHaveBeenCalledWith(
       expect.stringContaining("page=2"),
       { scroll: false }

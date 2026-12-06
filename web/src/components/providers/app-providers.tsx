@@ -8,7 +8,13 @@ import { Toaster } from "@/components/ui/sonner";
 import { BrandingEffect } from "@/hooks/use-public-configuration";
 import { AuthProvider } from "./auth-provider";
 
-export function AppProviders({ children }: { children: React.ReactNode }) {
+export function AppProviders({
+  children,
+  nonce,
+}: {
+  children: React.ReactNode;
+  nonce?: string;
+}) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -27,6 +33,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       defaultTheme="system"
       enableSystem
       disableTransitionOnChange
+      nonce={nonce}
     >
       <QueryClientProvider client={queryClient}>
         <AuthProvider>

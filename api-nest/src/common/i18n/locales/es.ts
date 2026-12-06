@@ -41,7 +41,7 @@ export const esMessages: LocaleMessages = {
     invalidPermissionIds: 'Uno o más permissionIds no existen.',
     invalidDateRange: 'to debe ser mayor o igual que from',
     reportMaxDaysExceeded: 'El rango de fechas no debe superar los {maxDays} días',
-    passwordMinLength: 'La contraseña debe tener al menos 10 caracteres',
+    passwordMinLength: 'La contraseña debe tener al menos {minLength} caracteres',
     passwordMaxBytes: 'La contraseña no debe superar los 72 bytes UTF-8',
     isEmail: '{field} debe ser un correo electrónico válido',
     isNotEmpty: '{field} no debe estar vacío',

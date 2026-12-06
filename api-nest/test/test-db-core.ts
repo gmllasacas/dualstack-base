@@ -7,6 +7,7 @@ import { createDataSourceOptions } from '../src/database/data-source.js';
 import { seedDatabase } from '../src/database/seeds/seed.service.js';
 
 const TABLES_IN_DELETE_ORDER = [
+  'configurations',
   'report_exports',
   'audit_logs',
   'clients',
@@ -108,6 +109,17 @@ export async function migrateAndSeedTestDatabase(
 
   await dataSource.initialize();
   try {
+    const queryRunner = dataSource.createQueryRunner();
+    try {
+      const hasTypeormMigrations = await queryRunner.hasTable('typeorm_migrations');
+      const hasStatuses = await queryRunner.hasTable('statuses');
+      if (!hasTypeormMigrations && hasStatuses) {
+        await queryRunner.clearDatabase();
+      }
+    } finally {
+      await queryRunner.release();
+    }
+
     await dataSource.runMigrations();
     await clearAndSeed(dataSource, env);
     return env;

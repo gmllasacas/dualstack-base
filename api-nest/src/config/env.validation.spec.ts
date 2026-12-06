@@ -70,4 +70,38 @@ describe('validateEnv', () => {
       }),
     ).toThrow(/72 UTF-8 bytes/);
   });
+
+  it('rejects insecure defaults when APP_ENV=production', () => {
+    expect(() =>
+      validateEnv({
+        ...validBaseEnv,
+        APP_ENV: 'production',
+        SWAGGER_ENABLED: 'true',
+      }),
+    ).toThrow(/SWAGGER_ENABLED/);
+
+    expect(() =>
+      validateEnv({
+        ...validBaseEnv,
+        APP_ENV: 'production',
+        HEALTH_DETAILS: 'true',
+      }),
+    ).toThrow(/HEALTH_DETAILS/);
+
+    expect(() =>
+      validateEnv({
+        ...validBaseEnv,
+        APP_ENV: 'production',
+        JWT_SECRET: 'CHANGE_ME_GENERATE_AT_LEAST_32_BYTE_RANDOM_SECRET',
+      }),
+    ).toThrow(/JWT_SECRET/);
+
+    expect(() =>
+      validateEnv({
+        ...validBaseEnv,
+        APP_ENV: 'production',
+        SEED_ADMIN_PASSWORD: 'ChangeMe12345!',
+      }),
+    ).toThrow(/SEED_ADMIN_PASSWORD/);
+  });
 });

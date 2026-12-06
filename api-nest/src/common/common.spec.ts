@@ -108,7 +108,7 @@ describe('common utilities and middleware', () => {
         expect.objectContaining({
           error: {
             code: 'INTERNAL_ERROR',
-            message: 'An unexpected error occurred.',
+            message: 'Ocurrió un error inesperado.',
             details: [],
           },
         }),

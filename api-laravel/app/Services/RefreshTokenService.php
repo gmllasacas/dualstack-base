@@ -72,66 +72,47 @@ class RefreshTokenService
         $tokenHash = self::hashToken($rawToken);
         $now = CarbonImmutable::now('UTC');
 
-        $existing = DB::table('refresh_tokens')
-            ->select(['id', 'user_id', 'family_id', 'expires_at', 'revoked_at', 'remember_me'])
-            ->where('token_hash', $tokenHash)
-            ->first();
+        $outcome = DB::transaction(function () use ($tokenHash, $meta, $now): array {
+            $existing = DB::table('refresh_tokens')
+                ->select(['id', 'user_id', 'family_id', 'expires_at', 'revoked_at', 'remember_me'])
+                ->where('token_hash', $tokenHash)
+                ->lockForUpdate()
+                ->first();
 
-        if ($existing === null) {
-            throw new ApiException(
-                errorCode: ErrorCodes::UNAUTHORIZED,
-                statusCode: 401,
-                message: __('api.errors.unauthorized'),
-            );
-        }
+            if ($existing === null) {
+                return ['status' => 'unauthorized'];
+            }
 
-        if ($existing->revoked_at !== null) {
-            $this->handleReuseDetected($existing, $meta, $now);
+            if ($existing->revoked_at !== null) {
+                $this->revokeFamilyForReuse($existing, $meta, $now);
 
-            throw new ApiException(
-                errorCode: ErrorCodes::UNAUTHORIZED,
-                statusCode: 401,
-                message: __('api.errors.unauthorized'),
-            );
-        }
+                return ['status' => 'unauthorized'];
+            }
 
-        $expiresAt = CarbonImmutable::parse((string) $existing->expires_at, 'UTC');
-        if ($expiresAt->lessThanOrEqualTo($now)) {
-            throw new ApiException(
-                errorCode: ErrorCodes::UNAUTHORIZED,
-                statusCode: 401,
-                message: __('api.errors.unauthorized'),
-            );
-        }
+            $expiresAt = CarbonImmutable::parse((string) $existing->expires_at, 'UTC');
+            if ($expiresAt->lessThanOrEqualTo($now)) {
+                return ['status' => 'unauthorized'];
+            }
 
-        $userRow = DB::table('users as u')
-            ->join('statuses as s', 's.id', '=', 'u.status_id')
-            ->select(['u.id', 's.code as status'])
-            ->where('u.id', $existing->user_id)
-            ->whereNull('u.deleted_at')
-            ->first();
+            $userRow = DB::table('users as u')
+                ->join('statuses as s', 's.id', '=', 'u.status_id')
+                ->select(['u.id', 's.code as status'])
+                ->where('u.id', $existing->user_id)
+                ->whereNull('u.deleted_at')
+                ->first();
 
-        if ($userRow === null) {
-            $this->revokeById((string) $existing->id, $now);
+            if ($userRow === null) {
+                $this->revokeById((string) $existing->id, $now);
 
-            throw new ApiException(
-                errorCode: ErrorCodes::UNAUTHORIZED,
-                statusCode: 401,
-                message: __('api.errors.unauthorized'),
-            );
-        }
+                return ['status' => 'unauthorized'];
+            }
 
-        if ($userRow->status !== 'active') {
-            $this->revokeById((string) $existing->id, $now);
+            if ($userRow->status !== 'active') {
+                $this->revokeById((string) $existing->id, $now);
 
-            throw new ApiException(
-                errorCode: ErrorCodes::FORBIDDEN,
-                statusCode: 403,
-                message: __('api.errors.accountInactive'),
-            );
-        }
+                return ['status' => 'inactive'];
+            }
 
-        $issuedToken = DB::transaction(function () use ($existing, $meta, $now): array {
             $next = $this->issueToken(
                 (string) $existing->user_id,
                 $meta,
@@ -148,19 +129,35 @@ class RefreshTokenService
                 ]);
 
             if ($updated === 0) {
-                throw new ApiException(
-                    errorCode: ErrorCodes::UNAUTHORIZED,
-                    statusCode: 401,
-                    message: __('api.errors.unauthorized'),
-                );
+                return ['status' => 'unauthorized'];
             }
 
-            return $next;
+            return [
+                'status' => 'rotated',
+                'userId' => (string) $existing->user_id,
+                'issuedToken' => $next,
+            ];
         });
 
+        if ($outcome['status'] === 'inactive') {
+            throw new ApiException(
+                errorCode: ErrorCodes::FORBIDDEN,
+                statusCode: 403,
+                message: __('api.errors.accountInactive'),
+            );
+        }
+
+        if ($outcome['status'] !== 'rotated') {
+            throw new ApiException(
+                errorCode: ErrorCodes::UNAUTHORIZED,
+                statusCode: 401,
+                message: __('api.errors.unauthorized'),
+            );
+        }
+
         return [
-            'userId' => (string) $existing->user_id,
-            'issuedToken' => $issuedToken,
+            'userId' => $outcome['userId'],
+            'issuedToken' => $outcome['issuedToken'],
         ];
     }
 
@@ -191,24 +188,22 @@ class RefreshTokenService
     /**
      * @param  array{ipAddress: ?string, userAgent: ?string, requestId: ?string}  $meta
      */
-    private function handleReuseDetected(object $token, array $meta, CarbonImmutable $now): void
+    private function revokeFamilyForReuse(object $token, array $meta, CarbonImmutable $now): void
     {
-        DB::transaction(function () use ($token, $meta, $now): void {
-            DB::table('refresh_tokens')
-                ->where('family_id', $token->family_id)
-                ->whereNull('revoked_at')
-                ->update(['revoked_at' => $now]);
+        DB::table('refresh_tokens')
+            ->where('family_id', $token->family_id)
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => $now]);
 
-            $this->auditService->record([
-                'actorId' => (string) $token->user_id,
-                'action' => 'AUTH_TOKEN_REUSE_DETECTED',
-                'resourceType' => 'refresh_token',
-                'resourceId' => (string) $token->id,
-                'metadata' => ['familyId' => (string) $token->family_id],
-                'ipAddress' => $meta['ipAddress'],
-                'userAgent' => $meta['userAgent'],
-                'requestId' => $meta['requestId'],
-            ]);
-        });
+        $this->auditService->record([
+            'actorId' => (string) $token->user_id,
+            'action' => 'AUTH_TOKEN_REUSE_DETECTED',
+            'resourceType' => 'refresh_token',
+            'resourceId' => (string) $token->id,
+            'metadata' => ['familyId' => (string) $token->family_id],
+            'ipAddress' => $meta['ipAddress'],
+            'userAgent' => $meta['userAgent'],
+            'requestId' => $meta['requestId'],
+        ]);
     }
 }

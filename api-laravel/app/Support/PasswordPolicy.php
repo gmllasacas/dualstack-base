@@ -2,10 +2,13 @@
 
 namespace App\Support;
 
+use App\Services\ConfigurationService;
 use Illuminate\Support\Facades\Hash;
 
 final class PasswordPolicy
 {
+    public const MIN_FLOOR = 8;
+
     public const MIN_LENGTH = 10;
 
     public const MAX_UTF8_BYTES = 72;
@@ -25,15 +28,24 @@ final class PasswordPolicy
         return Hash::check($plain, $normalized);
     }
 
+    public static function resolveMinLength(?ConfigurationService $configurationService = null): int
+    {
+        $raw = $configurationService?->getInt('security.password_min_length', self::MIN_LENGTH) ?? self::MIN_LENGTH;
+
+        return max(self::MIN_FLOOR, min(self::MAX_UTF8_BYTES, $raw));
+    }
+
     /**
      * @return array<int, mixed>
      */
-    public static function rules(): array
+    public static function rules(?int $minLength = null): array
     {
+        $effectiveMin = max(self::MIN_FLOOR, min(self::MAX_UTF8_BYTES, $minLength ?? self::MIN_LENGTH));
+
         return [
             'required',
             'string',
-            'min:'.self::MIN_LENGTH,
+            'min:'.$effectiveMin,
             static function (string $attribute, mixed $value, \Closure $fail): void {
                 if (! is_string($value) || strlen($value) > self::MAX_UTF8_BYTES) {
                     $fail(__('api.validation.passwordMaxBytes'));

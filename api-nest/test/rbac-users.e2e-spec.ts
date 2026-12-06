@@ -56,14 +56,14 @@ describe('RBAC & Users (e2e)', () => {
   }
 
   it('manages roles & permissions with escalation guards and delete protection', async () => {
-    const admin = await login('admin@example.com', 'ChangeMe12345!');
+    const admin = await login('superadmin@example.com', 'ChangeMe12345!');
 
     const permsRes = await request(app.getHttpServer())
       .get('/api/v1/permissions')
       .set('Authorization', `Bearer ${admin.accessToken}`)
       .expect(200);
     const permissions = permsRes.body.data as Array<{ id: string; key: string }>;
-    expect(permissions).toHaveLength(15);
+    expect(permissions).toHaveLength(17);
 
     const seededRolesRes = await request(app.getHttpServer())
       .get('/api/v1/roles')

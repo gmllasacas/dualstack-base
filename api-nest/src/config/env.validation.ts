@@ -34,7 +34,7 @@ const envSchema = z
     APP_ENV: z
       .enum(['local', 'development', 'test', 'staging', 'production'])
       .default('local'),
-    APP_LOCALE: z.enum(['en', 'es']).default('en'),
+    APP_LOCALE: z.enum(['en', 'es']).default('es'),
     APP_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
     APP_URL: z.string().url().default('http://localhost:3001'),
 
@@ -90,6 +90,48 @@ const envSchema = z
         path: ['COOKIE_SECURE'],
         message: 'COOKIE_SECURE must be true when COOKIE_SAMESITE=none',
       });
+    }
+
+    if (env.APP_ENV === 'production') {
+      if (env.SWAGGER_ENABLED) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SWAGGER_ENABLED'],
+          message: 'SWAGGER_ENABLED must be false in production',
+        });
+      }
+      if (env.HEALTH_DETAILS) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['HEALTH_DETAILS'],
+          message: 'HEALTH_DETAILS must be false in production',
+        });
+      }
+      if (
+        env.JWT_SECRET.startsWith('CHANGE_ME') ||
+        env.JWT_SECRET.startsWith('dev-local-jwt-secret') ||
+        env.JWT_SECRET.startsWith('test-jwt-secret')
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['JWT_SECRET'],
+          message: 'JWT_SECRET must be rotated from placeholder defaults in production',
+        });
+      }
+      if (env.SEED_SUPER_ADMIN_PASSWORD === 'ChangeMe12345!') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SEED_SUPER_ADMIN_PASSWORD'],
+          message: 'SEED_SUPER_ADMIN_PASSWORD must be changed from default in production',
+        });
+      }
+      if (env.SEED_ADMIN_PASSWORD === 'ChangeMe12345!') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['SEED_ADMIN_PASSWORD'],
+          message: 'SEED_ADMIN_PASSWORD must be changed from default in production',
+        });
+      }
     }
   })
   .transform((env) => ({

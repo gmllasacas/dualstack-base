@@ -25,6 +25,18 @@ describe('Reports & Exports Module (e2e)', () => {
       REPORT_MAX_ROWS: '5',
     });
     await resetAndSeedTestRows(rawEnv);
+    const cfgDs = new DataSource(createDataSourceOptions(rawEnv));
+    await cfgDs.initialize();
+    try {
+      await cfgDs.query(
+        "UPDATE configurations SET value = '30' WHERE key = 'reports.max_days'",
+      );
+      await cfgDs.query(
+        "UPDATE configurations SET value = '5' WHERE key = 'reports.max_rows'",
+      );
+    } finally {
+      await cfgDs.destroy();
+    }
     app = await bootE2eApp({
       STORAGE_EXPORT_PATH: exportDir,
       REPORT_MAX_DAYS: '30',

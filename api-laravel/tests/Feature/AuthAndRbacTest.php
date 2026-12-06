@@ -355,4 +355,27 @@ class AuthAndRbacTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.success', true);
     }
+
+    public function test_change_email_rejects_duplicate_with_conflict(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $login = $this->adminLoginResponse()->assertOk();
+        $accessToken = (string) $login->json('data.accessToken');
+
+        $this->withToken($accessToken)
+            ->patchJson('/api/v1/auth/me/email', [
+                'email' => 'superadmin@example.com',
+                'currentPassword' => 'ChangeMe123!Strong',
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('error.code', 'CONFLICT');
+
+        $this->withToken($accessToken)
+            ->patchJson('/api/v1/auth/me/email', [
+                'email' => 'renamed.admin@example.com',
+                'currentPassword' => 'ChangeMe123!Strong',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.email', 'renamed.admin@example.com');
+    }
 }

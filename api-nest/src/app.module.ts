@@ -2,11 +2,12 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LoggerModule } from 'nestjs-pino';
 import { PermissionsGuard } from './common/guards/permissions.guard.js';
 import { I18nModule } from './common/i18n/i18n.module.js';
+import { AppThrottlerGuard } from './common/throttler/app-throttler.guard.js';
 import { RedisThrottlerStorage } from './common/throttler/redis-throttler.storage.js';
 import { type AppEnv, validateEnv } from './config/env.validation.js';
 import { buildPinoHttpOptions } from './config/logger.config.js';
@@ -123,7 +124,7 @@ import { UsersModule } from './modules/users/users.module.js';
   providers: [
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: AppThrottlerGuard,
     },
     {
       provide: APP_GUARD,

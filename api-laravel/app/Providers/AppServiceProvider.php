@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\ConfigurationService;
 use App\Support\ContractConfigValidator;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -35,7 +36,9 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('auth-login', static function (Request $request): Limit {
-            return Limit::perMinute(10)->by($request->ip() ?? 'unknown');
+            $limit = max(3, min(100, app(ConfigurationService::class)->getInt('security.login_rate_limit', 10)));
+
+            return Limit::perMinute($limit)->by($request->ip() ?? 'unknown');
         });
 
         RateLimiter::for('auth-refresh', static function (Request $request): Limit {

@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Services\ConfigurationService;
 use App\Support\PasswordPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CreateUserRequest extends FormRequest
 {
+    private ?int $resolvedMinLength = null;
+
     public function authorize(): bool
     {
         return true;
@@ -19,7 +22,7 @@ class CreateUserRequest extends FormRequest
     {
         return [
             'email' => ['required', 'string', 'email', 'max:255'],
-            'password' => PasswordPolicy::rules(),
+            'password' => PasswordPolicy::rules($this->minLength()),
             'firstName' => ['required', 'string', 'max:100'],
             'lastName' => ['required', 'string', 'max:100'],
             'status' => ['sometimes', 'string', 'max:40'],
@@ -34,7 +37,12 @@ class CreateUserRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'password.min' => __('api.validation.passwordMinLength'),
+            'password.min' => __('api.validation.passwordMinLength', ['minLength' => $this->minLength()]),
         ];
+    }
+
+    private function minLength(): int
+    {
+        return $this->resolvedMinLength ??= PasswordPolicy::resolveMinLength(app(ConfigurationService::class));
     }
 }

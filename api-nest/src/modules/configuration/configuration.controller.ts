@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Post,
   Put,
@@ -86,6 +87,7 @@ export class ConfigurationController {
 
   @ApiBearerAuth()
   @Post('logo')
+  @HttpCode(200)
   @RequirePermissions('configuration:update')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -116,6 +118,7 @@ export class ConfigurationController {
 
   @ApiBearerAuth()
   @Post('icon')
+  @HttpCode(200)
   @RequirePermissions('configuration:update')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -146,6 +149,7 @@ export class ConfigurationController {
 
   @ApiBearerAuth()
   @Post('login-image')
+  @HttpCode(200)
   @RequirePermissions('configuration:update')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(

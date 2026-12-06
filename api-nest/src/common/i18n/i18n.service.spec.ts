@@ -15,8 +15,17 @@ function makeI18n(locale?: 'en' | 'es'): I18nService {
 }
 
 describe('I18nService', () => {
-  it('defaults to en when APP_LOCALE is omitted', () => {
+  it('defaults to es when APP_LOCALE is omitted', () => {
     const i18n = makeI18n();
+    expect(i18n.getLocale()).toBe('es');
+    expect(i18n.translate('errors.validationFailed')).toBe(
+      'Los datos proporcionados no son válidos.',
+    );
+    expect(i18n.translate('statuses.user.active')).toBe('Activo');
+  });
+
+  it('translates errors and statuses in en when configured', () => {
+    const i18n = makeI18n('en');
     expect(i18n.getLocale()).toBe('en');
     expect(i18n.translate('errors.validationFailed')).toBe(
       'The given data was invalid.',

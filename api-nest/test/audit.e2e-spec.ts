@@ -69,7 +69,7 @@ describe('Audit Module (e2e)', () => {
   });
 
   it('lists and retrieves audit logs with filters, redaction, and soft-deleted actor hiding', async () => {
-    const adminToken = await login('admin@example.com', 'ChangeMe12345!');
+    const adminToken = await login('superadmin@example.com', 'ChangeMe12345!');
 
     const rolesRes = await request(app.getHttpServer())
       .get('/api/v1/roles?search=super_admin')

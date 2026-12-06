@@ -28,7 +28,17 @@ export function configureApp(app: NestExpressApplication): ConfigService<AppEnv,
     xFrameOptions: { action: 'deny' },
   });
   const swaggerHelmet = helmet({
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:'],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+      },
+    },
     xFrameOptions: { action: 'deny' },
   });
   const swaggerEnabled = configService.get('SWAGGER_ENABLED', { infer: true });

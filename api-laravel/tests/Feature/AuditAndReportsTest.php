@@ -103,8 +103,8 @@ class AuditAndReportsTest extends TestCase
 
         $this->withToken($token)->getJson('/api/v1/reports/summary')
             ->assertOk()
-            ->assertJsonPath('data.users.total', 1)
-            ->assertJsonPath('data.users.active', 1)
+            ->assertJsonPath('data.users.total', 2)
+            ->assertJsonPath('data.users.active', 2)
             ->assertJsonStructure(['data' => ['range' => ['from', 'to'], 'users', 'audit' => ['totalEvents', 'byAction', 'byDay']]]);
 
         config(['contract.report_max_days' => 90]);

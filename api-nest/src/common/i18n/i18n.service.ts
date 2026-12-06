@@ -44,7 +44,7 @@ export class I18nService {
     @Optional() configService?: ConfigService<AppEnv, true>,
   ) {
     const configured = configService?.get('APP_LOCALE', { infer: true });
-    this.locale = configured === 'es' ? 'es' : 'en';
+    this.locale = configured === 'en' ? 'en' : 'es';
   }
 
   getLocale(): AppLocale {
@@ -86,7 +86,7 @@ export class I18nService {
     rawMessage: string,
   ): string {
     if (rawMessage.startsWith('i18n:')) {
-      return this.translate(rawMessage.slice(5), { field });
+      return this.translate(rawMessage.slice(5), { field, minLength: 8 });
     }
 
     const validationMessages = LOCALE_MAP[this.locale].validation;

@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
-use App\Auth\AuthenticatedUser;
 use App\Exceptions\ApiException;
 use App\Models\Configuration;
+use App\Support\AuthenticatedUser;
 use App\Support\DateHelper;
 use App\Support\ErrorCodes;
 use App\Support\ImageUploadHelper;
@@ -128,8 +128,8 @@ class ConfigurationService
             'description' => $cfg->description,
             'isPublic' => (bool) $cfg->is_public,
             'updatedBy' => $cfg->updated_by,
-            'createdAt' => DateHelper::toIso($cfg->created_at),
-            'updatedAt' => DateHelper::toIso($cfg->updated_at),
+            'createdAt' => DateHelper::toIsoString($cfg->created_at),
+            'updatedAt' => DateHelper::toIsoString($cfg->updated_at),
         ])->values()->all();
     }
 
@@ -154,6 +154,7 @@ class ConfigurationService
                     'field' => "entries.{$idx}.key",
                     'message' => "Unknown configuration key: {$key}",
                 ];
+
                 continue;
             }
 
@@ -169,6 +170,7 @@ class ConfigurationService
                         'field' => "entries.{$idx}.value",
                         'message' => $error,
                     ];
+
                     continue;
                 }
             }
@@ -289,9 +291,9 @@ class ConfigurationService
     private function validateValueByType(string $key, string $valueType, string $value): ?string
     {
         return match ($valueType) {
-            'url' => $this->isSafeUrlOrPath($value)
+            'url' => $this->isLocalAssetPath($value)
                 ? null
-                : 'Must be a valid http(s) URL or relative path starting with "/"',
+                : 'Must be a valid local asset path starting with "/" (external URLs are not allowed)',
             'boolean' => in_array($value, ['true', 'false'], true)
                 ? null
                 : 'Must be "true" or "false"',
@@ -335,24 +337,19 @@ class ConfigurationService
         return null;
     }
 
-    private function isSafeUrlOrPath(string $raw): bool
+    private function isLocalAssetPath(string $raw): bool
     {
         $trimmed = trim($raw);
         if ($trimmed === '') {
             return true;
         }
-        if (str_starts_with($trimmed, '/') && ! str_starts_with($trimmed, '//')) {
-            return true;
-        }
-
-        $parsed = parse_url($trimmed);
-        if (! is_array($parsed) || ! isset($parsed['scheme'])) {
+        if (preg_match('/^\/(?!\/)[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/', $trimmed) !== 1) {
             return false;
         }
 
-        $scheme = strtolower($parsed['scheme']);
+        $segments = explode('/', $trimmed);
 
-        return in_array($scheme, ['http', 'https'], true);
+        return ! in_array('.', $segments, true) && ! in_array('..', $segments, true);
     }
 
     private function isValidJson(string $raw): bool

@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Can } from "../can";
 import { PermissionGuard } from "../permission-guard";
+import { messages } from "@/lib/i18n/messages";
 
 const mockReplace = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -57,6 +58,6 @@ describe("Can and PermissionGuard", () => {
     );
 
     expect(screen.queryByText("Secret Users Table")).not.toBeInTheDocument();
-    expect(screen.getByText("Access Denied")).toBeInTheDocument();
+    expect(screen.getByText(messages.common.forbiddenTitle)).toBeInTheDocument();
   });
 });

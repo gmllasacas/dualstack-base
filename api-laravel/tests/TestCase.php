@@ -3,6 +3,7 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Schema;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -29,6 +30,11 @@ abstract class TestCase extends BaseTestCase
                 "Refusing to run tests against non-test database '{$database}' on connection '{$connection}'. ".
                 "Configure a '*_test' database in .env.testing or shell environment.",
             );
+        }
+
+        // Laravel's migrate:fresh skips db:wipe if the migrations table is absent (e.g., after api-nest E2E ran on *_test).
+        if (! Schema::connection($connection)->hasTable('migrations') && Schema::connection($connection)->hasTable('statuses')) {
+            $this->artisan('db:wipe', ['--database' => $connection, '--force' => true]);
         }
     }
 }

@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Services\ConfigurationService;
 use App\Support\ApiResponse;
+use App\Support\AuthenticatedUser;
 use App\Support\RequestContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ConfigurationController extends Controller
@@ -32,6 +34,7 @@ class ConfigurationController extends Controller
         return response()->file($asset['filePath'], [
             'Content-Type' => $asset['contentType'],
             'X-Content-Type-Options' => 'nosniff',
+            'Cross-Origin-Resource-Policy' => 'cross-origin',
             'Cache-Control' => 'public, max-age=31536000, immutable',
         ]);
     }
@@ -57,11 +60,14 @@ class ConfigurationController extends Controller
             'entries.*.value' => ['nullable', 'string', 'max:20000'],
         ]);
 
+        /** @var AuthenticatedUser $authUser */
+        $authUser = $request->attributes->get('authUser');
+
         return ApiResponse::success(
             $this->configurationService->update(
                 $validated['entries'],
-                RequestContext::actor($request),
-                RequestContext::meta($request),
+                $authUser,
+                RequestContext::metadata($request),
             ),
             200,
             $request,
@@ -74,14 +80,16 @@ class ConfigurationController extends Controller
             'file' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ]);
 
-        /** @var \Illuminate\Http\UploadedFile $file */
+        /** @var AuthenticatedUser $authUser */
+        $authUser = $request->attributes->get('authUser');
+        /** @var UploadedFile $file */
         $file = $request->file('file');
 
         return ApiResponse::success(
             $this->configurationService->uploadLogo(
                 $file,
-                RequestContext::actor($request),
-                RequestContext::meta($request),
+                $authUser,
+                RequestContext::metadata($request),
             ),
             200,
             $request,
@@ -94,14 +102,16 @@ class ConfigurationController extends Controller
             'file' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ]);
 
-        /** @var \Illuminate\Http\UploadedFile $file */
+        /** @var AuthenticatedUser $authUser */
+        $authUser = $request->attributes->get('authUser');
+        /** @var UploadedFile $file */
         $file = $request->file('file');
 
         return ApiResponse::success(
             $this->configurationService->uploadIcon(
                 $file,
-                RequestContext::actor($request),
-                RequestContext::meta($request),
+                $authUser,
+                RequestContext::metadata($request),
             ),
             200,
             $request,
@@ -114,14 +124,16 @@ class ConfigurationController extends Controller
             'file' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ]);
 
-        /** @var \Illuminate\Http\UploadedFile $file */
+        /** @var AuthenticatedUser $authUser */
+        $authUser = $request->attributes->get('authUser');
+        /** @var UploadedFile $file */
         $file = $request->file('file');
 
         return ApiResponse::success(
             $this->configurationService->uploadLoginImage(
                 $file,
-                RequestContext::actor($request),
-                RequestContext::meta($request),
+                $authUser,
+                RequestContext::metadata($request),
             ),
             200,
             $request,

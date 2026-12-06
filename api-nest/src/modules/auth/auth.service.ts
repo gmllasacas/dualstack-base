@@ -10,17 +10,20 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
 import { ERROR_CODES } from '../../common/constants/error-codes.js';
+import { I18nService } from '../../common/i18n/i18n.service.js';
 import {
   resolveUploadedImage,
   saveUploadedImage,
   type UploadedImageFile,
 } from '../../common/utils/image-upload.util.js';
 import {
+  assertPasswordMinLength,
   DUMMY_BCRYPT_HASH,
   hashPassword,
   verifyPassword,
 } from '../../common/utils/password.util.js';
 import type { RequestMetadata } from '../../common/utils/request-context.util.js';
+import { runWithUniqueConflict } from '../../common/utils/sql.util.js';
 import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import type { AppEnv } from '../../config/env.validation.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -77,6 +80,8 @@ export class AuthService {
     private readonly auditService: AuditService,
     @Optional()
     private readonly configurationService?: ConfigurationService,
+    @Optional()
+    private readonly i18n?: I18nService,
   ) {}
 
   async login(
@@ -376,34 +381,38 @@ export class AuthService {
       }
 
       const now = new Date();
-      await this.dataSource.transaction(async (manager) => {
-        await manager
-          .createQueryBuilder()
-          .update('users')
-          .set({
-            email: normalizedEmail,
-            updated_at: now,
-          })
-          .where('id = :id AND deleted_at IS NULL', { id: user.id })
-          .execute();
+      await runWithUniqueConflict(
+        () =>
+          this.dataSource.transaction(async (manager) => {
+            await manager
+              .createQueryBuilder()
+              .update('users')
+              .set({
+                email: normalizedEmail,
+                updated_at: now,
+              })
+              .where('id = :id AND deleted_at IS NULL', { id: user.id })
+              .execute();
 
-        await this.auditService.record(
-          {
-            actorId: user.id,
-            action: 'AUTH_EMAIL_CHANGED',
-            resourceType: 'user',
-            resourceId: user.id,
-            changes: {
-              before: { email: user.email },
-              after: { email: normalizedEmail },
-            },
-            ipAddress: meta.ipAddress,
-            userAgent: meta.userAgent,
-            requestId: meta.requestId,
-          },
-          manager,
-        );
-      });
+            await this.auditService.record(
+              {
+                actorId: user.id,
+                action: 'AUTH_EMAIL_CHANGED',
+                resourceType: 'user',
+                resourceId: user.id,
+                changes: {
+                  before: { email: user.email },
+                  after: { email: normalizedEmail },
+                },
+                ipAddress: meta.ipAddress,
+                userAgent: meta.userAgent,
+                requestId: meta.requestId,
+              },
+              manager,
+            );
+          }),
+        'i18n:errors.emailAlreadyExists',
+      );
     }
 
     return this.getMe({
@@ -513,6 +522,13 @@ export class AuthService {
     newPassword: string,
     meta: RequestMetadata,
   ): Promise<{ success: true }> {
+    await assertPasswordMinLength(
+      newPassword,
+      'newPassword',
+      this.configurationService,
+      this.i18n,
+    );
+
     const currentHash = await this.authUserRepository.findPasswordHashById(
       user.id,
     );

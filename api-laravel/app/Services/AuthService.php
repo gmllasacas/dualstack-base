@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\ApiException;
 use App\Models\User;
 use App\Support\AuthenticatedUser;
+use App\Support\DatabaseHelper;
 use App\Support\DateHelper;
 use App\Support\ErrorCodes;
 use App\Support\ImageUploadHelper;
@@ -405,29 +406,34 @@ class AuthService
             }
 
             $now = CarbonImmutable::now('UTC');
-            DB::transaction(function () use ($user, $normalizedEmail, $now, $meta): void {
-                DB::table('users')
-                    ->where('id', $user->id)
-                    ->whereNull('deleted_at')
-                    ->update([
-                        'email' => $normalizedEmail,
-                        'updated_at' => $now,
-                    ]);
+            DatabaseHelper::runWithUniqueConflict(
+                function () use ($user, $normalizedEmail, $now, $meta): void {
+                    DB::transaction(function () use ($user, $normalizedEmail, $now, $meta): void {
+                        DB::table('users')
+                            ->where('id', $user->id)
+                            ->whereNull('deleted_at')
+                            ->update([
+                                'email' => $normalizedEmail,
+                                'updated_at' => $now,
+                            ]);
 
-                $this->auditService->record([
-                    'actorId' => $user->id,
-                    'action' => 'AUTH_EMAIL_CHANGED',
-                    'resourceType' => 'user',
-                    'resourceId' => $user->id,
-                    'changes' => [
-                        'before' => ['email' => $user->email],
-                        'after' => ['email' => $normalizedEmail],
-                    ],
-                    'ipAddress' => $meta['ipAddress'],
-                    'userAgent' => $meta['userAgent'],
-                    'requestId' => $meta['requestId'],
-                ]);
-            });
+                        $this->auditService->record([
+                            'actorId' => $user->id,
+                            'action' => 'AUTH_EMAIL_CHANGED',
+                            'resourceType' => 'user',
+                            'resourceId' => $user->id,
+                            'changes' => [
+                                'before' => ['email' => $user->email],
+                                'after' => ['email' => $normalizedEmail],
+                            ],
+                            'ipAddress' => $meta['ipAddress'],
+                            'userAgent' => $meta['userAgent'],
+                            'requestId' => $meta['requestId'],
+                        ]);
+                    });
+                },
+                'api.errors.emailAlreadyExists',
+            );
         }
 
         return $this->me(new AuthenticatedUser(

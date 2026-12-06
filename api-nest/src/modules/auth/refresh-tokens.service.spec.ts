@@ -24,6 +24,7 @@ function createMockQb(step: QbStep = {}) {
     from: vi.fn().mockReturnThis(),
     innerJoin: vi.fn().mockReturnThis(),
     where: step.onWhere ?? vi.fn().mockReturnThis(),
+    setLock: vi.fn().mockReturnThis(),
     insert: vi.fn().mockReturnThis(),
     into: vi.fn().mockReturnThis(),
     values: step.onValues ?? vi.fn().mockReturnThis(),
@@ -77,24 +78,20 @@ describe('RefreshTokensService', () => {
     const revokeSetSpy = vi.fn().mockReturnThis();
     const deps = makeDeps();
     const service = new RefreshTokensService(
-      createDataSourceMock(
-        [
-          {
-            getRawOne: {
-              id: 'rt-1',
-              userId: 'user-1',
-              familyId: 'fam-1',
-              expiresAt: future,
-              revokedAt: null,
-            },
+      createDataSourceMock([], [
+        {
+          getRawOne: {
+            id: 'rt-1',
+            userId: 'user-1',
+            familyId: 'fam-1',
+            expiresAt: future,
+            revokedAt: null,
           },
-          { getRawOne: { id: 'user-1', status: 'active' } },
-        ],
-        [
-          { onValues: insertValuesSpy },
-          { onSet: revokeSetSpy, executeResult: { affected: 1 } },
-        ],
-      ),
+        },
+        { getRawOne: { id: 'user-1', status: 'active' } },
+        { onValues: insertValuesSpy },
+        { onSet: revokeSetSpy, executeResult: { affected: 1 } },
+      ]),
       deps.config,
       deps.auditService,
     );
@@ -124,20 +121,18 @@ describe('RefreshTokensService', () => {
     const familyWhereSpy = vi.fn().mockReturnThis();
     const deps = makeDeps();
     const service = new RefreshTokensService(
-      createDataSourceMock(
-        [
-          {
-            getRawOne: {
-              id: 'rt-reused',
-              userId: 'user-1',
-              familyId: 'fam-compromised',
-              expiresAt: new Date(Date.now() + 60_000),
-              revokedAt: new Date(Date.now() - 5_000),
-            },
+      createDataSourceMock([], [
+        {
+          getRawOne: {
+            id: 'rt-reused',
+            userId: 'user-1',
+            familyId: 'fam-compromised',
+            expiresAt: new Date(Date.now() + 60_000),
+            revokedAt: new Date(Date.now() - 5_000),
           },
-        ],
-        [{ onWhere: familyWhereSpy }],
-      ),
+        },
+        { onWhere: familyWhereSpy },
+      ]),
       deps.config,
       deps.auditService,
     );
@@ -165,7 +160,7 @@ describe('RefreshTokensService', () => {
   it('rejects unknown/expired tokens with 401 and inactive users with 403', async () => {
     const deps = makeDeps();
     const missingService = new RefreshTokensService(
-      createDataSourceMock([{ getRawOne: undefined }]),
+      createDataSourceMock([], [{ getRawOne: undefined }]),
       deps.config,
       deps.auditService,
     );
@@ -174,7 +169,7 @@ describe('RefreshTokensService', () => {
     );
 
     const expiredService = new RefreshTokensService(
-      createDataSourceMock([
+      createDataSourceMock([], [
         {
           getRawOne: {
             id: 'rt-exp',
@@ -193,7 +188,7 @@ describe('RefreshTokensService', () => {
     );
 
     const inactiveService = new RefreshTokensService(
-      createDataSourceMock([
+      createDataSourceMock([], [
         {
           getRawOne: {
             id: 'rt-2',
@@ -216,7 +211,7 @@ describe('RefreshTokensService', () => {
     });
     await expect(
       new RefreshTokensService(
-        createDataSourceMock([
+        createDataSourceMock([], [
           {
             getRawOne: {
               id: 'rt-2',

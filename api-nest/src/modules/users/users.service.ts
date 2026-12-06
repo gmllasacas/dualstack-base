@@ -3,16 +3,21 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { ERROR_CODES } from '../../common/constants/error-codes.js';
+import { I18nService } from '../../common/i18n/i18n.service.js';
 import { toIsoOrNull, toIsoString } from '../../common/utils/date.util.js';
 import {
   buildPaginationMeta,
   type PaginationMeta,
 } from '../../common/utils/pagination.util.js';
-import { hashPassword } from '../../common/utils/password.util.js';
+import {
+  assertPasswordMinLength,
+  hashPassword,
+} from '../../common/utils/password.util.js';
 import type { RequestMetadata } from '../../common/utils/request-context.util.js';
 import { buildLiberatedEmail } from '../../common/utils/soft-delete.util.js';
 import {
@@ -23,6 +28,7 @@ import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RefreshTokensService } from '../auth/refresh-tokens.service.js';
 import type { AuthenticatedUser } from '../auth/types/auth.types.js';
+import { ConfigurationService } from '../configuration/configuration.service.js';
 import { RolesService } from '../roles/roles.service.js';
 import { StatusesService } from '../statuses/statuses.service.js';
 import type { AssignUserRolesDto } from './dto/assign-user-roles.dto.js';
@@ -81,6 +87,10 @@ export class UsersService {
     private readonly rolesService: RolesService,
     private readonly refreshTokensService: RefreshTokensService,
     private readonly auditService: AuditService,
+    @Optional()
+    private readonly configurationService?: ConfigurationService,
+    @Optional()
+    private readonly i18n?: I18nService,
   ) {}
 
   async findAll(
@@ -200,6 +210,13 @@ export class UsersService {
     actor: AuthenticatedUser,
     meta: RequestMetadata,
   ): Promise<UserItem> {
+    await assertPasswordMinLength(
+      dto.password,
+      'password',
+      this.configurationService,
+      this.i18n,
+    );
+
     const email = dto.email.trim().toLowerCase();
     const existing = await this.dataSource
       .createQueryBuilder()

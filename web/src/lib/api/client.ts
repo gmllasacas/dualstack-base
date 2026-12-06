@@ -13,15 +13,32 @@ export function getApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_URL || DEFAULT_API_URL).replace(/\/+$/, "");
 }
 
+const LOCAL_ASSET_PATH_REGEX =
+  /^\/(?!\/)[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/;
+
+export function isLocalAssetPath(pathOrUrl: string | null | undefined): boolean {
+  if (!pathOrUrl) return false;
+  const trimmed = pathOrUrl.trim();
+  if (!LOCAL_ASSET_PATH_REGEX.test(trimmed)) {
+    return false;
+  }
+  const segments = trimmed.split("/");
+  return !segments.includes(".") && !segments.includes("..");
+}
+
 export function resolveApiAssetUrl(pathOrUrl: string | null | undefined): string | null {
   if (!pathOrUrl) return null;
-  if (
-    pathOrUrl.startsWith("/configuration/assets/") ||
-    pathOrUrl.startsWith("/auth/avatars/")
-  ) {
-    return `${getApiBaseUrl()}${pathOrUrl}`;
+  const trimmed = pathOrUrl.trim();
+  if (!isLocalAssetPath(trimmed)) {
+    return null;
   }
-  return pathOrUrl;
+  if (
+    trimmed.startsWith("/configuration/assets/") ||
+    trimmed.startsWith("/auth/avatars/")
+  ) {
+    return `${getApiBaseUrl()}${trimmed}`;
+  }
+  return trimmed;
 }
 
 // In-memory access token only (never localStorage or sessionStorage).

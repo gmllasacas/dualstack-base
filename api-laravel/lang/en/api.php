@@ -41,7 +41,7 @@ return [
         'invalidPermissionIds' => 'One or more permissionIds do not exist.',
         'invalidDateRange' => 'to must be greater than or equal to from',
         'reportMaxDaysExceeded' => 'Date range must not exceed :maxDays days',
-        'passwordMinLength' => 'Password must be at least 10 characters long',
+        'passwordMinLength' => 'Password must be at least :minLength characters long',
         'passwordMaxBytes' => 'Password must not exceed 72 UTF-8 bytes',
     ],
     'statuses' => [

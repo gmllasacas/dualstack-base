@@ -16,6 +16,7 @@ use App\Support\AuthenticatedUser;
 use App\Support\RequestContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Cookie;
 
@@ -163,7 +164,7 @@ class AuthController extends Controller
 
         /** @var AuthenticatedUser $authUser */
         $authUser = $request->attributes->get('authUser');
-        /** @var \Illuminate\Http\UploadedFile $file */
+        /** @var UploadedFile $file */
         $file = $request->file('file');
 
         return ApiResponse::success(
@@ -189,6 +190,7 @@ class AuthController extends Controller
         return response()->file($asset['filePath'], [
             'Content-Type' => $asset['contentType'],
             'X-Content-Type-Options' => 'nosniff',
+            'Cross-Origin-Resource-Policy' => 'cross-origin',
             'Cache-Control' => 'public, max-age=31536000, immutable',
         ]);
     }

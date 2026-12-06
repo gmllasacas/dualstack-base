@@ -33,6 +33,14 @@ final class ImageUploadHelper
             );
         }
 
+        if (! function_exists('imagecreatefromstring')) {
+            throw new ApiException(
+                errorCode: ErrorCodes::INTERNAL_ERROR,
+                statusCode: 500,
+                message: __('api.errors.internalError'),
+            );
+        }
+
         $dir = storage_path('app/private/'.$storageSubdir);
         if (! is_dir($dir)) {
             mkdir($dir, 0755, true);
@@ -41,13 +49,7 @@ final class ImageUploadHelper
         $filename = $prefix.'-'.Str::uuid7()->toString().'.'.$ext;
         $destination = $dir.DIRECTORY_SEPARATOR.$filename;
 
-        if ($targetWidth !== null && $targetHeight !== null && function_exists('imagecreatefromstring')) {
-            self::resizeAndSave($file->getRealPath(), $destination, $ext, $targetWidth, $targetHeight, $fit);
-
-            return $filename;
-        }
-
-        $file->move($dir, $filename);
+        self::resizeAndSave($file->getRealPath(), $destination, $ext, $targetWidth, $targetHeight, $fit);
 
         return $filename;
     }
@@ -56,8 +58,8 @@ final class ImageUploadHelper
         string|false $sourcePath,
         string $destination,
         string $ext,
-        int $targetWidth,
-        int $targetHeight,
+        ?int $targetWidth,
+        ?int $targetHeight,
         string $fit,
     ): void {
         if ($sourcePath === false || ! is_file($sourcePath)) {
@@ -83,7 +85,14 @@ final class ImageUploadHelper
         $srcW = imagesx($src);
         $srcH = imagesy($src);
 
-        if ($fit === 'cover') {
+        if ($targetWidth === null || $targetHeight === null) {
+            $dstW = max(1, $srcW);
+            $dstH = max(1, $srcH);
+            $cropW = $srcW;
+            $cropH = $srcH;
+            $srcX = 0;
+            $srcY = 0;
+        } elseif ($fit === 'cover') {
             $dstW = $targetWidth;
             $dstH = $targetHeight;
             $srcRatio = $srcW / max(1, $srcH);

@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { apiRequest, getAccessToken, setAccessToken } from "../client";
+import {
+  apiRequest,
+  getAccessToken,
+  resolveApiAssetUrl,
+  setAccessToken,
+} from "../client";
 
 describe("API client single-flight refresh", () => {
   beforeEach(() => {
@@ -75,5 +80,22 @@ describe("API client single-flight refresh", () => {
     expect(getAccessToken()).toBe("fresh-token");
     expect(res1.data.ok).toContain("/users");
     expect(res2.data.ok).toContain("/clients");
+  });
+
+  it("allows only local asset paths in resolveApiAssetUrl and rejects external URLs", () => {
+    expect(resolveApiAssetUrl("/favicon.ico")).toBe("/favicon.ico");
+    expect(resolveApiAssetUrl("/login-bg.jpg")).toBe("/login-bg.jpg");
+    expect(
+      resolveApiAssetUrl("/configuration/assets/logo-123.png")
+    ).toBe("http://localhost:3001/api/v1/configuration/assets/logo-123.png");
+    expect(resolveApiAssetUrl("/auth/avatars/avatar-123.webp")).toBe(
+      "http://localhost:3001/api/v1/auth/avatars/avatar-123.webp"
+    );
+
+    expect(resolveApiAssetUrl("https://evil.example/logo.png")).toBeNull();
+    expect(resolveApiAssetUrl("http://evil.example/logo.png")).toBeNull();
+    expect(resolveApiAssetUrl("//evil.example/logo.png")).toBeNull();
+    expect(resolveApiAssetUrl("javascript:alert(1)")).toBeNull();
+    expect(resolveApiAssetUrl("/configuration/../secret.png")).toBeNull();
   });
 });

@@ -4,7 +4,7 @@ import { es } from "./locales/es";
 export type AppLocale = "en" | "es";
 
 export const APP_LOCALE: AppLocale =
-  process.env.NEXT_PUBLIC_LOCALE === "es" ? "es" : "en";
+  process.env.NEXT_PUBLIC_LOCALE === "en" ? "en" : "es";
 
 const LOCALES: Record<AppLocale, Messages> = { en, es };
 
