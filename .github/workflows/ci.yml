@@ -127,8 +127,10 @@ jobs:
 
       - name: Unit tests
         working-directory: api-laravel
+        env:
+          APP_ENV: testing
         run: |
-          cp -n .env.testing.example .env.testing || true
+          [ -f .env.testing ] || cp .env.testing.example .env.testing
           php artisan test --testsuite=Unit
 
   web-quality:
@@ -281,7 +283,7 @@ jobs:
         working-directory: api-laravel
         run: |
           composer install --no-interaction --prefer-dist
-          cp -n .env.example .env || true
+          [ -f .env ] || cp .env.example .env
           php artisan key:generate --force
           php artisan migrate --force
           php artisan db:seed --force
@@ -411,7 +413,7 @@ jobs:
         working-directory: api-laravel
         run: |
           composer install --no-interaction --prefer-dist
-          cp -n .env.example .env || true
+          [ -f .env ] || cp .env.example .env
           php artisan key:generate --force
           php artisan migrate --force
           php artisan db:seed --force
