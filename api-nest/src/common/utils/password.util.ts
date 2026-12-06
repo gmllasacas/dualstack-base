@@ -25,7 +25,11 @@ export async function verifyPassword(
   plain: string,
   hash: string,
 ): Promise<boolean> {
-  return bcrypt.compare(plain, hash);
+  // PHP password_hash() emits $2y$, which is algorithmically identical to $2b$ but rejected by node-bcrypt.
+  const normalizedHash = hash.startsWith('$2y$')
+    ? `$2b$${hash.slice(4)}`
+    : hash;
+  return bcrypt.compare(plain, normalizedHash);
 }
 
 /**

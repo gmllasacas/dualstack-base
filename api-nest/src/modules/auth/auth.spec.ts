@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { validate } from 'class-validator';
 import { ERROR_CODES } from '../../common/constants/error-codes.js';
+import { hashPassword, verifyPassword } from '../../common/utils/password.util.js';
 import type { AppEnv } from '../../config/env.validation.js';
 import type { AuthUserRepository } from './auth-user.repository.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
@@ -158,5 +159,14 @@ describe('Auth unit security checks', () => {
 
     const errors = await validate(dto);
     expect(errors.some((e) => e.property === 'newPassword')).toBe(true);
+  });
+
+  it('verifyPassword accepts PHP $2y$ bcrypt hashes as equivalent to $2b$', async () => {
+    const plain = 'LaravelCreatedPass123!';
+    const nodeHash = await hashPassword(plain);
+    const phpHash = `$2y$${nodeHash.slice(4)}`;
+
+    expect(await verifyPassword(plain, phpHash)).toBe(true);
+    expect(await verifyPassword('WrongPassword123!', phpHash)).toBe(false);
   });
 });

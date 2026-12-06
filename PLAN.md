@@ -265,7 +265,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] **4.1 Full-Stack E2E Parity Run (Playwright)**
   - Boot `api-nest/` + `web/` -> run full Playwright E2E suite (login, create/edit/soft-delete user & client + re-create with same email, manage role permissions, verify audit logs, generate & download report).
   - Stop `api-nest/`, boot `api-laravel/` against the **same** database -> re-run the exact same Playwright E2E suite with zero edits to `web/`.
-- [ ] **4.2 Cross-Runtime DB Compatibility Check**
+- [x] **4.2 Cross-Runtime DB Compatibility Check**
   - Verify a user created and password-hashed in `api-nest/` logs in via `api-laravel/` (and vice versa) via shared `bcrypt` + UUID v7 + `refresh_tokens` schema.
 - [ ] **4.3 CI Workflow (`.github/workflows/ci.yml`)**
   - Add GitHub Actions CI running only **1 database** and **1 backend** per job instance (no concurrent DBs or backends in the same run):
