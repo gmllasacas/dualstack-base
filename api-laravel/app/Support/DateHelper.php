@@ -23,13 +23,19 @@ final class DateHelper
             ->format('Y-m-d\TH:i:s.v\Z');
     }
 
-    public static function parseBoundary(string $value, string $boundary): CarbonImmutable
+    public static function isValidTimeZone(string $timezone): bool
+    {
+        return in_array($timezone, \DateTimeZone::listIdentifiers(), true);
+    }
+
+    public static function parseBoundary(string $value, string $boundary, ?string $timezone = null): CarbonImmutable
     {
         $trimmed = trim($value);
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) === 1) {
-            return $boundary === 'start'
-                ? CarbonImmutable::parse($trimmed.'T00:00:00.000Z', 'UTC')
-                : CarbonImmutable::parse($trimmed.'T23:59:59.999Z', 'UTC');
+            $tz = is_string($timezone) && self::isValidTimeZone($timezone) ? $timezone : 'UTC';
+            $time = $boundary === 'start' ? '00:00:00.000' : '23:59:59.999';
+
+            return CarbonImmutable::parse($trimmed.' '.$time, $tz)->utc();
         }
 
         return CarbonImmutable::parse($trimmed)->utc();

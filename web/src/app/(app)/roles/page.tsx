@@ -30,6 +30,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -315,6 +316,11 @@ function RolesContent() {
             <DialogTitle>
               {editingRole ? messages.roles.editRole : messages.roles.newRole}
             </DialogTitle>
+            <DialogDescription>
+              {editingRole
+                ? messages.roles.editRoleDescription
+                : messages.roles.newRoleDescription}
+            </DialogDescription>
           </DialogHeader>
           <form
             onSubmit={form.handleSubmit((values) => saveMutation.mutate(values))}

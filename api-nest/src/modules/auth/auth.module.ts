@@ -22,7 +22,6 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
           algorithm: config.get('JWT_ALGORITHM', { infer: true }),
           issuer: config.get('JWT_ISSUER', { infer: true }),
           audience: config.get('JWT_AUDIENCE', { infer: true }),
-          expiresIn: config.get('JWT_ACCESS_TTL', { infer: true }),
         },
         verifyOptions: {
           algorithms: [config.get('JWT_ALGORITHM', { infer: true })],

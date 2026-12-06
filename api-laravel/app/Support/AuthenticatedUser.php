@@ -18,6 +18,8 @@ final class AuthenticatedUser
         public readonly ?string $lastLoginAt,
         public readonly array $roles,
         public readonly array $permissions,
+        public readonly ?string $avatarUrl = null,
+        public readonly ?string $createdAt = null,
     ) {}
 
     public function hasPermission(string $permission): bool

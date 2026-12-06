@@ -13,6 +13,17 @@ export function getApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_URL || DEFAULT_API_URL).replace(/\/+$/, "");
 }
 
+export function resolveApiAssetUrl(pathOrUrl: string | null | undefined): string | null {
+  if (!pathOrUrl) return null;
+  if (
+    pathOrUrl.startsWith("/configuration/assets/") ||
+    pathOrUrl.startsWith("/auth/avatars/")
+  ) {
+    return `${getApiBaseUrl()}${pathOrUrl}`;
+  }
+  return pathOrUrl;
+}
+
 // In-memory access token only (never localStorage or sessionStorage).
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
@@ -215,6 +226,47 @@ export async function apiPaginatedRequest<T>(
   return json as PaginatedEnvelope<T>;
 }
 
+export async function apiUploadRequest<T>(
+  path: string,
+  formData: FormData
+): Promise<ApiEnvelope<T>> {
+  const send = (token: string | null) => {
+    const headers = new Headers();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    return fetch(buildUrl(path), {
+      method: "POST",
+      credentials: "include",
+      headers,
+      body: formData,
+    });
+  };
+
+  let response = await send(accessToken);
+
+  if (response.status === 401) {
+    const errJson = await response.clone().json().catch(() => null);
+    const code =
+      errJson && typeof errJson === "object" && "error" in errJson
+        ? (errJson as { error?: { code?: string } }).error?.code
+        : undefined;
+    if (code === "TOKEN_EXPIRED") {
+      const nextToken = await performRefresh();
+      if (nextToken) {
+        response = await send(nextToken);
+      }
+    }
+  }
+
+  const json = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw ApiClientError.fromBody(response.status, json);
+  }
+
+  return json as ApiEnvelope<T>;
+}
+
 export async function apiDownloadBlob(
   path: string,
   fallbackFilename: string
@@ -242,11 +294,12 @@ export async function apiDownloadBlob(
 
 export async function loginRequest(
   email: string,
-  password: string
+  password: string,
+  rememberMe = false
 ): Promise<ApiEnvelope<LoginResponse>> {
   const res = await apiRequest<LoginResponse>("/auth/login", {
     method: "POST",
-    body: { email, password },
+    body: { email, password, rememberMe },
     skipAuthRefresh: true,
   });
   setAccessToken(res.data.accessToken);
@@ -257,8 +310,9 @@ export async function logoutRequest(): Promise<void> {
   try {
     await apiRequest<{ success: boolean }>("/auth/logout", {
       method: "POST",
-      skipAuthRefresh: true,
     });
+  } catch {
+    // Token or session may already be expired/revoked; still clear local state.
   } finally {
     setAccessToken(null);
   }

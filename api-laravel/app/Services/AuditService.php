@@ -88,11 +88,24 @@ class AuditService
         $limit = min(100, max(1, (int) ($filters['limit'] ?? 20)));
         $sortOrder = ($filters['sortOrder'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
+        $timezone = 'UTC';
+        if ((isset($filters['from']) && is_string($filters['from']) && trim($filters['from']) !== '') ||
+            (isset($filters['to']) && is_string($filters['to']) && trim($filters['to']) !== '')) {
+            try {
+                $configured = DB::table('configurations')->where('key', 'general.timezone')->value('value');
+                if (is_string($configured) && trim($configured) !== '') {
+                    $timezone = trim($configured);
+                }
+            } catch (\Throwable) {
+                $timezone = 'UTC';
+            }
+        }
+
         $fromDate = isset($filters['from']) && is_string($filters['from']) && trim($filters['from']) !== ''
-            ? DateHelper::parseBoundary($filters['from'], 'start')
+            ? DateHelper::parseBoundary($filters['from'], 'start', $timezone)
             : null;
         $toDate = isset($filters['to']) && is_string($filters['to']) && trim($filters['to']) !== ''
-            ? DateHelper::parseBoundary($filters['to'], 'end')
+            ? DateHelper::parseBoundary($filters['to'], 'end', $timezone)
             : null;
 
         if ($fromDate !== null && $toDate !== null && $fromDate->greaterThan($toDate)) {

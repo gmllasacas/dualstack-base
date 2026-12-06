@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
+import { BrandingEffect } from "@/hooks/use-public-configuration";
 import { AuthProvider } from "./auth-provider";
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
@@ -29,6 +30,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     >
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
+          <BrandingEffect />
           <TooltipProvider>
             {children}
             <Toaster richColors position="top-right" />

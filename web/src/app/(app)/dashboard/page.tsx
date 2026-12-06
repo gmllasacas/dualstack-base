@@ -32,6 +32,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDateFormatter } from "@/hooks/use-date-formatter";
 import { apiPaginatedRequest, apiRequest } from "@/lib/api/client";
 import type {
   AuditLogItem,
@@ -50,6 +51,7 @@ const chartConfig = {
 
 export default function DashboardPage() {
   const { user, hasPermission } = useAuth();
+  const { formatDateTime } = useDateFormatter();
 
   const dateRange = useMemo(() => {
     const to = new Date();
@@ -351,7 +353,7 @@ export default function DashboardPage() {
                     </span>
                   </div>
                   <span className="text-xs text-muted-foreground">
-                    {new Date(log.createdAt).toLocaleString()}
+                    {formatDateTime(log.createdAt)}
                   </span>
                 </div>
               ))

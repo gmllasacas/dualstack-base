@@ -13,6 +13,7 @@ class RefreshTokenService
 {
     public function __construct(
         private readonly AuditService $auditService,
+        private readonly ?ConfigurationService $configurationService = null,
     ) {}
 
     public static function hashToken(string $rawToken): string
@@ -27,14 +28,15 @@ class RefreshTokenService
 
     /**
      * @param  array{ipAddress: ?string, userAgent: ?string, requestId: ?string}  $meta
-     * @return array{id: string, familyId: string, rawToken: string, expiresAt: CarbonImmutable}
+     * @return array{id: string, familyId: string, rawToken: string, expiresAt: CarbonImmutable, rememberMe: bool}
      */
     public function issueToken(
         string $userId,
         array $meta,
         ?string $familyId = null,
+        bool $rememberMe = false,
     ): array {
-        $ttlSeconds = (int) config('contract.jwt.refresh_ttl', 604800);
+        $ttlSeconds = $this->configurationService?->getInt('security.refresh_token_ttl', 604800) ?? 604800;
         $now = CarbonImmutable::now('UTC');
         $expiresAt = $now->addSeconds($ttlSeconds);
         $rawToken = self::generateOpaqueToken();
@@ -49,6 +51,7 @@ class RefreshTokenService
             'replaced_by_id' => null,
             'ip_address' => $meta['ipAddress'],
             'user_agent' => $meta['userAgent'],
+            'remember_me' => $rememberMe,
         ]);
 
         return [
@@ -56,12 +59,13 @@ class RefreshTokenService
             'familyId' => $resolvedFamilyId,
             'rawToken' => $rawToken,
             'expiresAt' => $expiresAt,
+            'rememberMe' => $rememberMe,
         ];
     }
 
     /**
      * @param  array{ipAddress: ?string, userAgent: ?string, requestId: ?string}  $meta
-     * @return array{userId: string, issuedToken: array{id: string, familyId: string, rawToken: string, expiresAt: CarbonImmutable}}
+     * @return array{userId: string, issuedToken: array{id: string, familyId: string, rawToken: string, expiresAt: CarbonImmutable, rememberMe: bool}}
      */
     public function rotateToken(string $rawToken, array $meta): array
     {
@@ -69,7 +73,7 @@ class RefreshTokenService
         $now = CarbonImmutable::now('UTC');
 
         $existing = DB::table('refresh_tokens')
-            ->select(['id', 'user_id', 'family_id', 'expires_at', 'revoked_at'])
+            ->select(['id', 'user_id', 'family_id', 'expires_at', 'revoked_at', 'remember_me'])
             ->where('token_hash', $tokenHash)
             ->first();
 
@@ -128,7 +132,12 @@ class RefreshTokenService
         }
 
         $issuedToken = DB::transaction(function () use ($existing, $meta, $now): array {
-            $next = $this->issueToken((string) $existing->user_id, $meta, (string) $existing->family_id);
+            $next = $this->issueToken(
+                (string) $existing->user_id,
+                $meta,
+                (string) $existing->family_id,
+                (bool) ($existing->remember_me ?? false),
+            );
 
             $updated = DB::table('refresh_tokens')
                 ->where('id', $existing->id)

@@ -49,17 +49,17 @@ class SchemaAndSeedTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->assertSame(9, Status::query()->count());
-        $this->assertSame(15, Permission::query()->count());
+        $this->assertSame(17, Permission::query()->count());
         $this->assertSame(3, Role::query()->count());
         $this->assertSame(2, User::query()->count());
 
         $superAdmin = Role::query()->where('name', 'super_admin')->firstOrFail();
         $this->assertTrue($superAdmin->is_system);
-        $this->assertCount(15, $superAdmin->permissions);
+        $this->assertCount(17, $superAdmin->permissions);
 
         $adminRole = Role::query()->where('name', 'admin')->firstOrFail();
         $this->assertFalse($adminRole->is_system);
-        $this->assertCount(15, $adminRole->permissions);
+        $this->assertCount(17, $adminRole->permissions);
 
         $viewer = Role::query()->where('name', 'viewer')->firstOrFail();
         $this->assertFalse($viewer->is_system);

@@ -1,0 +1,40 @@
+info:
+  name: Update Configuration
+  type: http
+  seq: 3
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/configuration"
+  headers:
+    - name: Content-Type
+      value: application/json
+  body:
+    type: json
+    data: |-
+      {
+        "entries": [
+          {
+            "key": "site.title",
+            "value": "Project Base"
+          },
+          {
+            "key": "site.icon",
+            "value": "/favicon.ico"
+          },
+          {
+            "key": "site.logo",
+            "value": null
+          }
+        ]
+      }
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

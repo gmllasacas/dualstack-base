@@ -58,8 +58,6 @@ const envSchema = z
       ),
     JWT_ISSUER: z.string().min(1).default('app-api'),
     JWT_AUDIENCE: z.string().min(1).default('app-web'),
-    JWT_ACCESS_TTL: z.coerce.number().int().positive().default(900),
-    JWT_REFRESH_TTL: z.coerce.number().int().positive().default(604800),
 
     REFRESH_COOKIE_NAME: z.string().min(1).default('refresh_token'),
     COOKIE_SECURE: booleanString('false'),
@@ -84,8 +82,6 @@ const envSchema = z
 
     STORAGE_LOG_PATH: z.string().min(1).default('./storage/logs'),
     STORAGE_EXPORT_PATH: z.string().min(1).default('./storage/exports'),
-    REPORT_MAX_DAYS: z.coerce.number().int().min(1).max(365).default(90),
-    REPORT_MAX_ROWS: z.coerce.number().int().min(1).max(500000).default(50000),
   })
   .superRefine((env, ctx) => {
     if (env.COOKIE_SAMESITE === 'none' && !env.COOKIE_SECURE) {

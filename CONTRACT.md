@@ -110,9 +110,9 @@ Both NestJS (global `ExceptionFilter`) and Laravel (exception renderer) MUST ret
   - Flags: `HttpOnly`, `Secure` (enabled in HTTPS/production), `Path=/api/v1/auth`
   - `SameSite`: `Lax` when frontend and API share a site/proxy; `None` (+ `Secure`) when hosted on separate origins (`COOKIE_SAMESITE` env-configurable).
   - **CSRF Guard on Cookie Endpoints:** `POST /api/v1/auth/refresh` and `POST /api/v1/auth/logout` MUST verify that `Origin` (or fallback `Referer`) matches `CORS_ORIGINS` **and** require a custom non-simple header (`X-Requested-With: fetch`) so browsers enforce CORS preflight.
-- **Token Lifetimes (configurable via env):**
-  - Access Token TTL: `15m` (`900` seconds)
-  - Refresh Token TTL: `7d` (`604800` seconds)
+- **Token Lifetimes (configurable via `configurations` table):**
+  - Access Token TTL (`security.access_token_ttl`): `15m` (`900` seconds default)
+  - Refresh Token TTL (`security.refresh_token_ttl`): `7d` (`604800` seconds default)
 - **JWT Payload Claims (both backends MUST produce & verify the same structure):**
   ```json
   {
@@ -189,6 +189,7 @@ Both NestJS (global `ExceptionFilter`) and Laravel (exception renderer) MUST ret
 | `password_hash` | `STRING(255)` | NOT NULL |
 | `first_name` | `STRING(100)` | NOT NULL |
 | `last_name` | `STRING(100)` | NOT NULL |
+| `avatar_url` | `STRING(512)` | NULL |
 | `status_id` | `UUID` | NOT NULL, FK -> `statuses.id` ON DELETE RESTRICT, INDEX |
 | `token_version` | `INT` | NOT NULL, default `1` |
 | `last_login_at` | `TIMESTAMP` | NULL |
@@ -208,6 +209,7 @@ Both NestJS (global `ExceptionFilter`) and Laravel (exception renderer) MUST ret
 | `replaced_by_id` | `UUID` | NULL |
 | `ip_address` | `STRING(45)` | NULL |
 | `user_agent` | `STRING(512)` | NULL |
+| `remember_me` | `BOOLEAN` | NOT NULL, default `false` |
 | `created_at` | `TIMESTAMP` | NOT NULL |
 
 #### `roles`
@@ -346,6 +348,7 @@ Both backends and the frontend share this exact permission registry:
 - `viewer` role (`is_system = false`) assigned read-only permissions (`clients:read`, `reports:read`) for non-admin user testing.
 - Seed canonical `configurations` rows (`group = 'branding'`, `is_public = true`):
   - `site.title` (`value_type = 'string'`, default `'Project Base'`)
+  - `site.subtitle` (`value_type = 'string'`, default `'Admin Console'`)
   - `site.icon` (`value_type = 'url'`, default `'/favicon.ico'`)
   - `site.logo` (`value_type = 'url'`, default `null`)
 - Default super admin user configured via env (`SEED_SUPER_ADMIN_EMAIL`, `SEED_SUPER_ADMIN_PASSWORD`) assigned `super_admin` and `user` `active` `status_id`.
@@ -378,7 +381,7 @@ Both backends and the frontend share this exact permission registry:
 
 ### 6.2 Auth
 - **`POST /api/v1/auth/login`** *(Public, rate-limited)*
-  - Request: `{ "email": "string", "password": "string" }` *(Always returns generic `401 UNAUTHORIZED` on failure and runs dummy `bcrypt` when user is missing.)*
+  - Request: `{ "email": "string", "password": "string", "rememberMe"?: boolean }` *(Always returns generic `401 UNAUTHORIZED` on failure and runs dummy `bcrypt` when user is missing. When `rememberMe` is `true`, sets a persistent `refresh_token` cookie; when `false`/omitted, sets a session cookie.)*
   - `200 OK` (sets `HttpOnly` `refresh_token` cookie; returns `accessToken` in body):
     ```json
     {
@@ -391,7 +394,10 @@ Both backends and the frontend share this exact permission registry:
           "email": "admin@example.com",
           "firstName": "System",
           "lastName": "Admin",
+          "avatarUrl": null,
           "status": "active",
+          "lastLoginAt": "2026-11-27T12:00:00.000Z",
+          "createdAt": "2026-11-01T09:00:00.000Z",
           "roles": ["super_admin"],
           "permissions": ["users:read", "..."]
         }
@@ -408,11 +414,32 @@ Both backends and the frontend share this exact permission registry:
   - `200 OK` (revokes refresh token in DB, increments `users.token_version`, and clears `refresh_token` cookie): `{ "data": { "success": true }, "meta": { "requestId": "..." } }`
   - Audit: `AUTH_LOGOUT`.
 - **`GET /api/v1/auth/me`** *(Authenticated)*
-  - `200 OK`: `{ "data": { "id", "email", "firstName", "lastName", "status", "lastLoginAt", "roles": [...], "permissions": [...] }, "meta": { "requestId": "..." } }`
+  - `200 OK`: `{ "data": { "id", "email", "firstName", "lastName", "avatarUrl", "status", "lastLoginAt", "createdAt", "roles": [...], "permissions": [...] }, "meta": { "requestId": "..." } }`
+- **`PATCH /api/v1/auth/me`** *(Authenticated)*
+  - Request: `{ "firstName": "string", "lastName": "string" }` *(Trimmed, 1–100 chars each.)*
+  - `200 OK`: Updated user object (`GET /api/v1/auth/me` shape).
+  - Audit: `AUTH_PROFILE_UPDATED` (with `before` / `after` diff).
+- **`PATCH /api/v1/auth/me/email`** *(Authenticated)*
+  - Request: `{ "email": "string", "currentPassword": "string" }`
+  - Rules: Verifies `currentPassword` (`401 UNAUTHORIZED` if invalid), normalizes email (`trim().toLowerCase()`), and rejects duplicates (`409 CONFLICT` if another user uses the email).
+  - `200 OK`: Updated user object (`GET /api/v1/auth/me` shape).
+  - Audit: `AUTH_EMAIL_CHANGED` (with `before` / `after` email diff).
+- **`GET /api/v1/auth/me/activity`** *(Authenticated)*
+  - Query: `page`, `limit` (`max: 100`), `sortOrder` (`desc` default | `asc`)
+  - Rule: Scoped strictly to `actor_id = currentUser.id` (no `audit:read` permission required).
+  - `200 OK`: Paginated list of `audit_logs` records for the current user (`{ "data": [...], "meta": { "page", "limit", "total", "totalPages", "requestId" } }`).
 - **`PATCH /api/v1/auth/me/password`** *(Authenticated)*
   - Request: `{ "currentPassword": "string", "newPassword": "string" }` *(Enforces min 10 chars, max 72 UTF-8 bytes.)*
   - `200 OK` (clears `refresh_token` cookie): `{ "data": { "success": true }, "meta": { "requestId": "..." } }`
   - Side effect: Revoke all existing refresh tokens for the user, increment `users.token_version`, and log `AUTH_PASSWORD_CHANGED`.
+- **`POST /api/v1/auth/me/avatar`** *(Authenticated, `multipart/form-data` field `file`)*
+  - Validates PNG/JPEG/WebP magic bytes + MIME type (max `2 MB`), resizes/crops to `256×256 px` (`1:1` square), saves with UUID v7 filename in private avatar storage, updates `users.avatar_url` to `/auth/avatars/<filename>`, and logs `AUTH_AVATAR_UPDATED`.
+  - `200 OK`: `{ "data": { "avatarUrl": "/auth/avatars/..." }, "meta": { "requestId": "..." } }`
+- **`DELETE /api/v1/auth/me/avatar`** *(Authenticated)*
+  - Clears `users.avatar_url` (`null`) and logs `AUTH_AVATAR_UPDATED`.
+  - `200 OK`: `{ "data": { "success": true }, "meta": { "requestId": "..." } }`
+- **`GET /api/v1/auth/avatars/:filename`** *(Public)*
+  - Validates filename (`^[a-z0-9-]+\.(png|jpg|jpeg|webp)$`) with canonical path containment and streams the image with `X-Content-Type-Options: nosniff`.
 
 ### 6.3 Users Module
 All routes require authentication and strictly filter out soft-deleted users (`deleted_at IS NULL`). `passwordHash` MUST NEVER be returned.
@@ -494,7 +521,7 @@ All routes require authentication and strictly filter out soft-deleted clients (
 
 ### 6.7 Reports & Exports Module
 - **`GET /api/v1/reports/summary`** (`reports:read`)
-  - Query: `from` (ISO UTC), `to` (ISO UTC) — enforce maximum range (`REPORT_MAX_DAYS`, e.g., `90` days; return `422 VALIDATION_ERROR` if exceeded).
+  - Query: `from` (ISO UTC), `to` (ISO UTC) — enforce maximum range (`reports.max_days` in `configurations`, e.g., `90` days; return `422 VALIDATION_ERROR` if exceeded).
   - `200 OK`:
     ```json
     {
@@ -518,7 +545,7 @@ All routes require authentication and strictly filter out soft-deleted clients (
   - Request: `{ "type": "users_summary" | "audit_logs", "format": "csv" | "xlsx" | "pdf", "filters"?: {} }`
   - Security rules:
     - Cross-module permission check: `users_summary` also requires `users:read`; `audit_logs` also requires `audit:read` (`403 FORBIDDEN` otherwise).
-    - Date filters enforce `REPORT_MAX_DAYS`, and exports stream/chunk up to `REPORT_MAX_ROWS`.
+    - Date filters enforce `reports.max_days` (with date-only bounds interpreted in `general.timezone`), and exports stream/chunk up to `reports.max_rows`.
     - CSV/XLSX writers MUST neutralize formula injection prefixes (`=`, `+`, `-`, `@`, `\t`, `\r` prefixed with `'`).
     - PDF generators MUST HTML-escape all dynamic fields and disable remote URL fetching (`isRemoteEnabled = false`).
   - `202 Accepted`: `{ "data": { "id", "type", "format", "status": "pending", "createdAt", ... }, "meta": { "requestId": "..." } }`
@@ -533,11 +560,11 @@ All routes require authentication and strictly filter out soft-deleted clients (
   - Audit: `REPORT_EXPORT_DOWNLOADED`.
 
 ### 6.8 Configuration Module
-Stores application and branding settings in the `configurations` table (e.g., `site.title`, `site.icon`, `site.logo`).
+Stores application, branding, general/regional, system, security, legal, and report settings in the `configurations` table (`branding`: `site.title`, `site.subtitle`, `site.icon`, `site.logo`, `site.login_image`; `general`: `general.timezone`, `general.date_format`, `general.default_page_size`; `system`: `system.maintenance_mode`, `system.maintenance_message`; `security`: `security.password_min_length`, `security.login_rate_limit`, `security.access_token_ttl`, `security.refresh_token_ttl`; `legal`: `legal.terms_of_service`, `legal.privacy_policy`; `reports`: `reports.max_days`, `reports.max_rows`).
 
 - **`GET /api/v1/configuration/public`** *(Public)*
-  - Returns only entries where `is_public = true` so unauthenticated screens (`/login`, document `<title>`, favicon, and sidebar branding) can load branding safely without exposing private settings.
-  - `200 OK`: `{ "data": { "siteTitle": "Project Base", "siteIcon": "/favicon.ico", "siteLogo": null }, "meta": { "requestId": "..." } }` *(plus any additional public keys)*
+  - Returns only entries where `is_public = true` so unauthenticated screens (`/login`, document `<title>`, favicon, maintenance banner, timezone/date format, and sidebar branding) can load safely without exposing private settings.
+  - `200 OK`: `{ "data": { "siteTitle": "Project Base", "siteSubtitle": "Admin Console", "siteIcon": "/favicon.ico", "siteLogo": null, "generalTimezone": "UTC", "generalDateFormat": "YYYY-MM-DD", "generalDefaultPageSize": "20", "systemMaintenanceMode": "false", ... }, "meta": { "requestId": "..." } }` *(plus any additional public keys)*
 - **`GET /api/v1/configuration`** (`configuration:read`)
   - Query: `group` (string, optional)
   - `200 OK`: `{ "data": [ { "id", "key", "value", "valueType", "group", "description", "isPublic", "updatedBy", "updatedAt" } ], "meta": { "requestId": "..." } }`
@@ -548,6 +575,14 @@ Stores application and branding settings in the `configurations` table (e.g., `s
     - Values are validated against `value_type`: `url` values (such as `site.icon` and `site.logo`) MUST be `null`/empty, a `/`-rooted relative path, or an `https://` / `http://` URL (rejecting `javascript:`, `vbscript:`, or `data:text/html` XSS schemes with `422 VALIDATION_ERROR`).
   - `200 OK`: Updated list of affected configuration entries.
   - Audit: `CONFIGURATION_UPDATED` (with `before` / `after` diff).
+- **`POST /api/v1/configuration/logo`** (`configuration:update`, `multipart/form-data` field `file`)
+  - Validates MIME/extension (`image/png`, `image/jpeg`, `image/webp`; max `2 MB`), resizes proportionally to fit within `512×512 px` (without upscaling), saves with UUID v7 filename in private branding storage, updates `site.logo` to `/configuration/assets/<filename>`, and logs `CONFIGURATION_UPDATED`.
+- **`POST /api/v1/configuration/icon`** (`configuration:update`, `multipart/form-data` field `file`)
+  - Validates MIME/extension (`image/png`, `image/jpeg`, `image/webp`; max `2 MB`), resizes/crops to `64×64 px` (`1:1` square), saves with UUID v7 filename in private branding storage, updates `site.icon` to `/configuration/assets/<filename>`, and logs `CONFIGURATION_UPDATED`.
+- **`POST /api/v1/configuration/login-image`** (`configuration:update`, `multipart/form-data` field `file`)
+  - Validates MIME/extension (`image/png`, `image/jpeg`, `image/webp`; max `2 MB`), resizes proportionally to fit within `1200×1200 px` (without upscaling), saves with UUID v7 filename in private branding storage, updates `site.login_image` to `/configuration/assets/<filename>`, and logs `CONFIGURATION_UPDATED`.
+- **`GET /api/v1/configuration/assets/:filename`** *(Public)*
+  - Validates filename (`^[a-z0-9-]+\.(png|jpg|jpeg|webp)$`) with canonical path containment and streams the image with `X-Content-Type-Options: nosniff`.
 
 ---
 

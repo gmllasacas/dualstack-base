@@ -19,6 +19,7 @@ class User extends Authenticatable
         'password_hash',
         'first_name',
         'last_name',
+        'avatar_url',
         'status_id',
         'token_version',
         'last_login_at',

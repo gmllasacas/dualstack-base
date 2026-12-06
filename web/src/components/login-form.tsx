@@ -5,19 +5,24 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { EyeIcon, EyeOffIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, ShieldCheckIcon } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/providers/auth-provider";
+import { usePublicConfiguration } from "@/hooks/use-public-configuration";
 import { ApiClientError, mapApiValidationErrors } from "@/lib/api/errors";
 import { messages } from "@/lib/i18n/messages";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Field,
   FieldError,
@@ -29,9 +34,11 @@ import { Input } from "@/components/ui/input";
 const loginSchema = z.object({
   email: z.string().email(messages.validation.invalidEmail),
   password: z.string().min(1, messages.validation.required),
+  rememberMe: z.boolean(),
 });
 
 type LoginValues = z.infer<typeof loginSchema>;
+type LegalModalKind = "terms" | "privacy" | null;
 
 export function LoginForm({
   className,
@@ -39,51 +46,85 @@ export function LoginForm({
 }: React.ComponentProps<"div">) {
   const router = useRouter();
   const { login } = useAuth();
+  const { config } = usePublicConfiguration();
   const [showPassword, setShowPassword] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [legalModal, setLegalModal] = useState<LegalModalKind>(null);
 
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: "", password: "" },
+    defaultValues: { email: "", password: "", rememberMe: false },
   });
 
+  const rememberMe = form.watch("rememberMe");
+
   const onSubmit = async (values: LoginValues) => {
-    setFormError(null);
     try {
-      await login(values.email, values.password);
+      await login(values.email, values.password, values.rememberMe);
       router.replace("/dashboard");
     } catch (error) {
-      if (!mapApiValidationErrors(error, form.setError)) {
-        if (error instanceof ApiClientError && error.statusCode === 401) {
-          setFormError(messages.auth.invalidCredentials);
-        } else if (error instanceof Error) {
-          setFormError(error.message);
-        } else {
-          setFormError(messages.auth.invalidCredentials);
+      if (mapApiValidationErrors(error, form.setError)) {
+        if (error instanceof ApiClientError) {
+          toast.error(error.details?.[0]?.message || error.message);
         }
+        return;
       }
+
+      const errorMessage =
+        error instanceof ApiClientError
+          ? error.statusCode === 401
+            ? messages.auth.invalidCredentials
+            : error.message
+          : error instanceof Error
+            ? error.message
+            : messages.common.requestFailed;
+
+      toast.error(errorMessage);
     }
   };
 
+  const appTitle = config.siteTitle || messages.appName;
+  const appSubtitle = config.siteSubtitle || messages.adminConsole;
+
+  const legalTitle =
+    legalModal === "terms"
+      ? messages.auth.termsOfService
+      : messages.auth.privacyPolicy;
+  const legalBody =
+    legalModal === "terms"
+      ? config.legalTermsOfService?.trim() || messages.auth.termsEmpty
+      : config.legalPrivacyPolicy?.trim() || messages.auth.privacyEmpty;
+
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
-      <Card>
-        <CardHeader>
-          <CardTitle>{messages.auth.loginTitle}</CardTitle>
-          <CardDescription>{messages.auth.loginDescription}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+      <Card className="overflow-hidden p-0">
+        <CardContent className="grid p-0 md:grid-cols-2">
+          <form
+            onSubmit={form.handleSubmit(onSubmit)}
+            noValidate
+            className="p-6 md:p-8"
+          >
             <FieldGroup>
-              {formError ? (
-                <div
-                  role="alert"
-                  aria-live="polite"
-                  className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-                >
-                  {formError}
+              <div className="flex flex-col items-center gap-2 text-center">
+                <div className="flex items-center gap-2">
+                  {config.siteLogo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={config.siteLogo}
+                      alt={appTitle}
+                      className="h-8 w-auto object-contain"
+                    />
+                  ) : null}
+                  <span className="text-sm font-semibold text-muted-foreground">
+                    {appTitle}
+                  </span>
                 </div>
-              ) : null}
+                <h1 className="text-2xl font-bold">
+                  {messages.auth.loginTitle}
+                </h1>
+                <p className="text-balance text-sm text-muted-foreground">
+                  {messages.auth.loginDescription}
+                </p>
+              </div>
 
               <Field>
                 <FieldLabel htmlFor="email">{messages.auth.email}</FieldLabel>
@@ -118,7 +159,6 @@ export function LoginForm({
                     variant="ghost"
                     size="icon-sm"
                     className="absolute right-1"
-                    aria-pressed={showPassword}
                     aria-label={
                       showPassword
                         ? messages.auth.hidePassword
@@ -136,6 +176,22 @@ export function LoginForm({
                 <FieldError errors={[form.formState.errors.password]} />
               </Field>
 
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="rememberMe"
+                  checked={rememberMe}
+                  onCheckedChange={(checked) =>
+                    form.setValue("rememberMe", checked === true)
+                  }
+                />
+                <FieldLabel
+                  htmlFor="rememberMe"
+                  className="cursor-pointer font-normal"
+                >
+                  {messages.auth.rememberMe}
+                </FieldLabel>
+              </Field>
+
               <Field>
                 <Button
                   type="submit"
@@ -149,8 +205,86 @@ export function LoginForm({
               </Field>
             </FieldGroup>
           </form>
+
+          <div className="relative hidden bg-muted md:block">
+            {config.siteLoginImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={config.siteLoginImage}
+                alt={appTitle}
+                className="absolute inset-0 h-full w-full object-cover dark:brightness-[0.8]"
+              />
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center text-muted-foreground">
+                {config.siteLogo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={config.siteLogo}
+                    alt={appTitle}
+                    className="max-h-20 max-w-44 object-contain opacity-80"
+                  />
+                ) : (
+                  <div className="flex size-14 items-center justify-center rounded-2xl border bg-background/80 shadow-xs">
+                    <ShieldCheckIcon className="size-7 text-primary" />
+                  </div>
+                )}
+                <div className="space-y-1">
+                  <p className="text-base font-semibold text-foreground">
+                    {appTitle}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{appSubtitle}</p>
+                </div>
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
+
+      <div className="px-6 text-center text-xs text-balance text-muted-foreground">
+        {messages.auth.termsAgreementPrefix}
+        <button
+          type="button"
+          className="cursor-pointer underline underline-offset-4 hover:text-primary"
+          onClick={() => setLegalModal("terms")}
+        >
+          {messages.auth.termsOfService}
+        </button>
+        {messages.auth.termsAgreementMiddle}
+        <button
+          type="button"
+          className="cursor-pointer underline underline-offset-4 hover:text-primary"
+          onClick={() => setLegalModal("privacy")}
+        >
+          {messages.auth.privacyPolicy}
+        </button>
+        {messages.auth.termsAgreementSuffix}
+      </div>
+
+      <Dialog
+        open={Boolean(legalModal)}
+        onOpenChange={(open) => {
+          if (!open) setLegalModal(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{legalTitle}</DialogTitle>
+            <DialogDescription>{appTitle}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+            {legalBody}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setLegalModal(null)}
+            >
+              {messages.common.close}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

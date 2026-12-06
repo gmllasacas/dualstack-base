@@ -26,6 +26,8 @@ class PermissionSeeder extends Seeder
         ['key' => 'audit:read', 'module' => 'audit', 'description' => 'List and view audit log entries'],
         ['key' => 'reports:read', 'module' => 'reports', 'description' => 'View report summaries and export statuses'],
         ['key' => 'reports:export', 'module' => 'reports', 'description' => 'Request and download report exports'],
+        ['key' => 'configuration:read', 'module' => 'configuration', 'description' => 'View system and branding configuration entries'],
+        ['key' => 'configuration:update', 'module' => 'configuration', 'description' => 'Update system and branding configuration entries'],
     ];
 
     public function run(): void

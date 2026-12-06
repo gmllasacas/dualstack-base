@@ -1,0 +1,23 @@
+info:
+  name: List Configuration
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/configuration"
+  params:
+    - name: group
+      value: branding
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

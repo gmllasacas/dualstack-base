@@ -8,7 +8,10 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { ERROR_CODES } from '../../common/constants/error-codes.js';
 import { I18nService } from '../../common/i18n/i18n.service.js';
-import { toIsoString } from '../../common/utils/date.util.js';
+import {
+  parseBoundaryDate,
+  toIsoString,
+} from '../../common/utils/date.util.js';
 import {
   buildPaginationMeta,
   type PaginationMeta,
@@ -117,15 +120,6 @@ function parseAuditJson(value: unknown): Record<string, unknown> | null {
   return null;
 }
 
-function parseBoundaryDate(value: string, boundary: 'start' | 'end'): Date {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return new Date(
-      boundary === 'start' ? `${value}T00:00:00.000Z` : `${value}T23:59:59.999Z`,
-    );
-  }
-  return new Date(value);
-}
-
 function mapAuditRow(row: RawAuditLogRow): AuditLogItem {
   return {
     id: row.id,
@@ -200,8 +194,16 @@ export class AuditService {
   async findAll(
     query: GetAuditLogsQueryDto,
   ): Promise<{ data: AuditLogItem[]; meta: PaginationMeta }> {
-    const fromDate = query.from ? parseBoundaryDate(query.from, 'start') : null;
-    const toDate = query.to ? parseBoundaryDate(query.to, 'end') : null;
+    const needsTimeZone =
+      (query.from && /^\d{4}-\d{2}-\d{2}$/.test(query.from.trim())) ||
+      (query.to && /^\d{4}-\d{2}-\d{2}$/.test(query.to.trim()));
+    const timeZone = needsTimeZone ? await this.getConfiguredTimeZone() : 'UTC';
+    const fromDate = query.from
+      ? parseBoundaryDate(query.from, 'start', timeZone)
+      : null;
+    const toDate = query.to
+      ? parseBoundaryDate(query.to, 'end', timeZone)
+      : null;
 
     if (fromDate && toDate && fromDate.getTime() > toDate.getTime()) {
       throw new UnprocessableEntityException({
@@ -310,5 +312,19 @@ export class AuditService {
       .from('audit_logs', 'al')
       .leftJoin('users', 'u', 'u.id = al.actor_id AND u.deleted_at IS NULL')
       .where('1 = 1');
+  }
+
+  private async getConfiguredTimeZone(): Promise<string> {
+    try {
+      const row = await this.dataSource
+        .createQueryBuilder()
+        .select('c.value', 'value')
+        .from('configurations', 'c')
+        .where('c.key = :key', { key: 'general.timezone' })
+        .getRawOne<{ value: string | null }>();
+      return row?.value && row.value.trim() !== '' ? row.value.trim() : 'UTC';
+    } catch {
+      return 'UTC';
+    }
   }
 }

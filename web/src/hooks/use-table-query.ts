@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePublicConfiguration } from "@/hooks/use-public-configuration";
 
 export interface TableQueryState {
   page: number;
@@ -15,6 +16,15 @@ export function useTableQuery(defaults?: Partial<TableQueryState>) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { config } = usePublicConfiguration();
+
+  const configuredPageSize = Number(config.generalDefaultPageSize);
+  const fallbackLimit =
+    Number.isFinite(configuredPageSize) &&
+    configuredPageSize >= 5 &&
+    configuredPageSize <= 100
+      ? configuredPageSize
+      : 20;
 
   const state = useMemo<TableQueryState>(() => {
     const page = Math.max(
@@ -23,14 +33,17 @@ export function useTableQuery(defaults?: Partial<TableQueryState>) {
     );
     const limit = Math.min(
       100,
-      Math.max(1, Number(searchParams.get("limit")) || defaults?.limit || 20)
+      Math.max(
+        1,
+        Number(searchParams.get("limit")) || defaults?.limit || fallbackLimit
+      )
     );
     const search = searchParams.get("search") ?? defaults?.search ?? "";
     const sortBy = searchParams.get("sortBy") ?? defaults?.sortBy ?? "createdAt";
     const rawOrder = searchParams.get("sortOrder") ?? defaults?.sortOrder ?? "desc";
     const sortOrder: "asc" | "desc" = rawOrder === "asc" ? "asc" : "desc";
     return { page, limit, search, sortBy, sortOrder };
-  }, [searchParams, defaults]);
+  }, [searchParams, defaults, fallbackLimit]);
 
   const updateQuery = useCallback(
     (patch: Record<string, string | number | undefined | null>) => {

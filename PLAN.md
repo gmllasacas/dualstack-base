@@ -111,8 +111,9 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
   - `POST /api/v1/auth/login` (throttled, dummy `bcrypt` on missing user, logs `AUTH_LOGIN_SUCCESS` / `AUTH_LOGIN_FAILED`)
   - `POST /api/v1/auth/refresh` (throttled + CSRF guard)
   - `POST /api/v1/auth/logout` (CSRF guard, increments `token_version`, logs `AUTH_LOGOUT`, clears cookie)
-  - `GET /api/v1/auth/me` (returns user + resolved `roles[]` + `permissions[]`)
+  - `GET /api/v1/auth/me` (returns user + `avatarUrl` + resolved `roles[]` + `permissions[]`)
   - `PATCH /api/v1/auth/me/password` (enforces min 10 / max 72-byte password policy, verifies `currentPassword`, updates `bcrypt` hash, revokes all user refresh tokens, increments `token_version`, clears cookie, logs `AUTH_PASSWORD_CHANGED`)
+  - `POST /api/v1/auth/me/avatar`, `DELETE /api/v1/auth/me/avatar`, and `GET /api/v1/auth/avatars/:filename` (PNG/JPEG/WebP magic-byte + 2 MB check, `avatar_url` column migration, `AUTH_AVATAR_UPDATED` audit)
 
 ### 1.4 RBAC & Users Modules (`src/modules/roles/`, `src/modules/users/`)
 - [x] `@RequirePermissions(...keys)` decorator + `PermissionsGuard` (global `APP_GUARD` after `JwtAuthGuard`, querying DB roles/permissions for `users.deleted_at IS NULL`).
@@ -165,8 +166,8 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] Update `common-tests/collection/` (`Reports/` endpoints).
 
 ### 1.7b Configuration Module (`src/modules/configuration/`)
-- [ ] Add `configurations` migration (`key`, `value`, `value_type`, `group`, `description`, `is_public`, `updated_by`, timestamps) and seed `configuration:read`/`configuration:update` permissions + canonical branding keys (`site.title`, `site.icon`, `site.logo`).
-- [ ] Implement `GET /api/v1/configuration/public` (public branding), `GET /api/v1/configuration` (`configuration:read`), and `PUT /api/v1/configuration` (`configuration:update`, URL/type validation + `CONFIGURATION_UPDATED` audit diff).
+- [x] Add `configurations` migration (`key`, `value`, `value_type`, `group`, `description`, `is_public`, `updated_by`, timestamps) and seed `configuration:read`/`configuration:update` permissions + canonical branding keys (`site.title`, `site.icon`, `site.logo`).
+- [x] Implement `GET /api/v1/configuration/public` (public branding), `GET /api/v1/configuration` (`configuration:read`), and `PUT /api/v1/configuration` (`configuration:update`, URL/type validation + `CONFIGURATION_UPDATED` audit diff).
 - [ ] Update `common-tests/collection/` (`Configuration/` endpoints) and unit/E2E tests.
 
 ### 1.8 NestJS Verification
@@ -204,7 +205,7 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] **Audit:** Implement `AuditService` with recursive sensitive-field redaction and read-only `AuditLogController`.
 - [x] **Reports & Exports:** Implement `ReportController` (`summary`, `exports` list/create/show/download with cross-module permission checks, `requested_by` ownership scoping, `REPORT_MAX_DAYS`/`REPORT_MAX_ROWS` limits, private `storage/app/private/exports` path containment) and `GenerateReportExportJob` (CSV/XLSX formula sanitization, PDF HTML escaping + `isRemoteEnabled=false`):
   - Supports `QUEUE_CONNECTION=redis` on VPS and `QUEUE_CONNECTION=database` (or `sync` fallback via `.env`) on shared hosting while updating `report_exports.status_id` identically.
-- [ ] **Configuration:** Add `configurations` migration/seeder (`site.title`, `site.icon`, `site.logo` + `configuration:read`/`configuration:update` permissions), `Configuration` model, `ConfigurationService` (type & safe URL validation + `CONFIGURATION_UPDATED` audit diff), and `ConfigurationController` (`public`, `index`, `update`) matching `api-nest/`.
+- [x] **Configuration:** Add `configurations` migration/seeder (`site.title`, `site.icon`, `site.logo` + `configuration:read`/`configuration:update` permissions), `Configuration` model, `ConfigurationService` (type & safe URL validation + `CONFIGURATION_UPDATED` audit diff), and `ConfigurationController` (`public`, `index`, `update`) matching `api-nest/`.
 
 ### 2.4 Laravel Verification (`api-laravel/`)
 - [x] Unit & Feature tests (`php artisan test` via PHPUnit or Pest) configured via `api-laravel/.env.testing` targeting the isolated `<DB_DATABASE>_test` database with deterministic migration/seed reset so local dev data is never mutated:
@@ -256,13 +257,13 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
 - [x] Build reusable `DataTable` component wired to URL query state (`page`, `limit`, `search`, `sortBy`, `sortOrder`) and pagination `meta`.
 - [x] Build standardized API error mapper (maps `422 VALIDATION_ERROR` `details[]` directly onto `react-hook-form` fields) and status hook (`useStatuses(entityType)` backed by `GET /api/v1/statuses` for dropdowns/badges).
 - [x] Implement MVP pages:
-  - `/login` and `/profile/security` (change password)
+  - `/login` and `/profile` (tabbed profile: General — profile photo, edit name, change email; Security — change password; Summary — account status, roles, permissions, sign-in dates; Activity — personal audit activity)
   - `/users` (DataTable, create/edit drawer/modal, assign roles, soft-delete confirmation)
   - `/roles` (DataTable, create/edit role with grouped permission checkboxes, delete protection for system/assigned roles)
   - `/clients` (reference CRUD DataTable + search/status filter + create/edit/soft-delete blueprint)
   - `/audit-logs` (read-only DataTable, date/action/actor/resource filters, detail drawer showing formatted `before`/`after` JSON)
   - `/reports` (summary metrics cards & activity chart, export request form, export job polling list, download button)
-- [ ] Implement `/configuration` page (`configuration:read` / `configuration:update`, grouped DB settings form for `site.title`, `site.icon`, `site.logo`, etc.) and wire `GET /api/v1/configuration/public` into document title, favicon, login, and sidebar branding.
+- [x] Implement `/configuration` page (`configuration:read` / `configuration:update`, tabbed DB settings form for `branding`, `general`, `system`, `security`, and `reports`) and wire `GET /api/v1/configuration/public` into document title, favicon, login, maintenance banner, timezone/date formatting, default pagination, and sidebar branding.
 
 ### 3.4 Frontend Verification (`web/`)
 - [x] Unit & component tests (Vitest + React Testing Library):

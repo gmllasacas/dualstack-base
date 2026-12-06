@@ -144,6 +144,9 @@ describe('AuditService', () => {
     const service = new AuditService(
       createDataSourceMock([
         {
+          getRawOne: { value: 'UTC' },
+        },
+        {
           onAndWhere: andWhere,
           getRawOne: { total: '1' },
           getRawMany: [

@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -311,6 +312,11 @@ function ClientsContent() {
                 ? messages.clients.editClient
                 : messages.clients.newClient}
             </DialogTitle>
+            <DialogDescription>
+              {editingClient
+                ? messages.clients.editClientDescription
+                : messages.clients.newClientDescription}
+            </DialogDescription>
           </DialogHeader>
           <form
             onSubmit={form.handleSubmit((values) => saveMutation.mutate(values))}

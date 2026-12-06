@@ -3,6 +3,7 @@ import type { DataSource, EntityManager } from 'typeorm';
 import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import type { AppEnv } from '../../config/env.validation.js';
 import {
+  CANONICAL_CONFIGURATIONS,
   CANONICAL_PERMISSIONS,
   CANONICAL_ROLES,
   CANONICAL_STATUSES,
@@ -301,9 +302,49 @@ async function upsertSeedUser(
   return userId;
 }
 
+async function upsertConfigurations(
+  manager: EntityManager,
+  isMysql: boolean,
+  now: Date,
+): Promise<number> {
+  let count = 0;
+
+  for (const cfg of CANONICAL_CONFIGURATIONS) {
+    const existing = await manager
+      .createQueryBuilder()
+      .select('c.id', 'id')
+      .from('configurations', 'c')
+      .where('c.key = :key', { key: cfg.key })
+      .getRawOne<{ id: string }>();
+
+    if (!existing) {
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into('configurations')
+        .values({
+          id: generateUuidV7(),
+          key: cfg.key,
+          value: cfg.value,
+          value_type: cfg.valueType,
+          group: cfg.group,
+          description: cfg.description,
+          is_public: isMysql ? (cfg.isPublic ? 1 : 0) : cfg.isPublic,
+          updated_by: null,
+          created_at: now,
+          updated_at: now,
+        })
+        .execute();
+    }
+    count += 1;
+  }
+
+  return count;
+}
+
 /**
  * Idempotently seeds canonical statuses, permissions, roles (super_admin, admin, viewer),
- * and the initial administrator users across PostgreSQL and MySQL.
+ * configurations, and the initial administrator users across PostgreSQL and MySQL.
  */
 export async function seedDatabase(
   dataSource: DataSource,
@@ -326,6 +367,8 @@ export async function seedDatabase(
     if (!superAdminRoleId || !adminRoleId) {
       throw new Error('Failed to resolve canonical super_admin or admin role');
     }
+
+    await upsertConfigurations(manager, isMysql, now);
 
     const superAdminEmail = env.SEED_SUPER_ADMIN_EMAIL.toLowerCase();
     const superAdminPasswordHash = await bcrypt.hash(

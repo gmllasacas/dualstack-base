@@ -13,15 +13,11 @@ return [
     'log_silent' => filter_var(env('LOG_SILENT', env('APP_ENV') === 'testing'), FILTER_VALIDATE_BOOLEAN),
     'storage_log_path' => env('STORAGE_LOG_PATH', storage_path('logs')),
     'storage_export_path' => env('STORAGE_EXPORT_PATH', storage_path('app/private/exports')),
-    'report_max_rows' => (int) env('REPORT_MAX_ROWS', 50000),
-    'report_max_days' => (int) env('REPORT_MAX_DAYS', 90),
     'jwt' => [
         'algorithm' => env('JWT_ALGORITHM', 'HS256'),
         'secret' => env('JWT_SECRET', env('JWT_ACCESS_SECRET', '')),
         'issuer' => env('JWT_ISSUER', 'app-api'),
         'audience' => env('JWT_AUDIENCE', 'app-web'),
-        'access_ttl' => (int) env('JWT_ACCESS_TTL', 900),
-        'refresh_ttl' => (int) env('JWT_REFRESH_TTL', 604800),
     ],
     'cookie' => [
         'refresh_name' => env('REFRESH_COOKIE_NAME', 'refresh_token'),

@@ -1,10 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ColumnDef } from "@tanstack/react-table";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { DownloadIcon, Loader2Icon, RefreshCwIcon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  DownloadIcon,
+  Loader2Icon,
+  RefreshCwIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Can } from "@/components/auth/can";
 import { PermissionGuard } from "@/components/auth/permission-guard";
@@ -35,6 +40,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDateFormatter } from "@/hooks/use-date-formatter";
 import { useTableQuery } from "@/hooks/use-table-query";
 import {
   apiDownloadBlob,
@@ -64,6 +70,7 @@ const chartConfig = {
 function ReportsContent() {
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
+  const { formatDateTime, toBoundaryIso } = useDateFormatter();
   const defaults = useMemo(() => defaultDateRange(), []);
   const [fromDate, setFromDate] = useState(defaults.from);
   const [toDate, setToDate] = useState(defaults.to);
@@ -77,13 +84,13 @@ function ReportsContent() {
   const { state, updateQuery } = useTableQuery({ sortOrder: "desc" });
 
   const summaryQuery = useQuery({
-    queryKey: ["reports-summary", fromDate, toDate],
+    queryKey: ["reports-summary", fromDate, toDate, toBoundaryIso],
     queryFn: async () => {
       const res = await apiRequest<ReportSummary>("/reports/summary", {
         method: "GET",
         query: {
-          from: new Date(`${fromDate}T00:00:00.000Z`).toISOString(),
-          to: new Date(`${toDate}T23:59:59.999Z`).toISOString(),
+          from: toBoundaryIso(fromDate, "start"),
+          to: toBoundaryIso(toDate, "end"),
         },
       });
       return res.data;
@@ -118,8 +125,8 @@ function ReportsContent() {
           type: exportType,
           format: exportFormat,
           filters: {
-            from: new Date(`${fromDate}T00:00:00.000Z`).toISOString(),
-            to: new Date(`${toDate}T23:59:59.999Z`).toISOString(),
+            from: toBoundaryIso(fromDate, "start"),
+            to: toBoundaryIso(toDate, "end"),
           },
         },
       }),
@@ -130,7 +137,7 @@ function ReportsContent() {
     onError: (error) => {
       toast.error(
         error instanceof ApiClientError
-          ? error.message
+          ? error.details?.[0]?.message || error.message
           : messages.common.requestFailed
       );
     },
@@ -169,7 +176,7 @@ function ReportsContent() {
       {
         accessorKey: "createdAt",
         header: messages.users.createdAt,
-        cell: ({ row }) => new Date(row.original.createdAt).toLocaleString(),
+        cell: ({ row }) => formatDateTime(row.original.createdAt),
       },
       {
         id: "actions",
@@ -190,10 +197,25 @@ function ReportsContent() {
         ),
       },
     ],
-    []
+    [formatDateTime]
   );
 
   const summary = summaryQuery.data;
+
+  const summaryErrorMessage = useMemo(() => {
+    if (!summaryQuery.isError) return null;
+    const err = summaryQuery.error;
+    if (err instanceof ApiClientError) {
+      return err.details?.[0]?.message || err.message;
+    }
+    return messages.common.requestFailed;
+  }, [summaryQuery.isError, summaryQuery.error]);
+
+  useEffect(() => {
+    if (summaryErrorMessage) {
+      toast.error(summaryErrorMessage);
+    }
+  }, [summaryErrorMessage]);
 
   return (
     <div className="space-y-6">
@@ -227,6 +249,16 @@ function ReportsContent() {
           />
         </div>
       </div>
+
+      {summaryErrorMessage ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          <AlertCircleIcon className="size-4 shrink-0" />
+          <span>{summaryErrorMessage}</span>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Card>

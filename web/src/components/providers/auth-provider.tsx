@@ -25,7 +25,11 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   hasPermission: (permission: string) => boolean;
   hasAnyPermission: (permissions: string[]) => boolean;
-  login: (email: string, password: string) => Promise<AuthUser>;
+  login: (
+    email: string,
+    password: string,
+    rememberMe?: boolean
+  ) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<AuthUser | null>;
 }
@@ -74,11 +78,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshUser]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const res = await loginRequest(email, password);
-    setUser(res.data.user);
-    return res.data.user;
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string, rememberMe = false) => {
+      const res = await loginRequest(email, password, rememberMe);
+      setUser(res.data.user);
+      return res.data.user;
+    },
+    []
+  );
 
   const logout = useCallback(async () => {
     await logoutRequest();

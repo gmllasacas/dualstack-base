@@ -39,6 +39,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -405,6 +406,9 @@ function UsersContent() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{messages.users.newUser}</DialogTitle>
+            <DialogDescription>
+              {messages.users.newUserDescription}
+            </DialogDescription>
           </DialogHeader>
           <form
             onSubmit={createForm.handleSubmit((values) =>
@@ -535,6 +539,9 @@ function UsersContent() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{messages.users.editUser}</DialogTitle>
+            <DialogDescription>
+              {messages.users.editUserDescription}
+            </DialogDescription>
           </DialogHeader>
           <form
             onSubmit={editForm.handleSubmit((values) =>
@@ -608,6 +615,11 @@ function UsersContent() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{messages.users.assignRoles}</DialogTitle>
+            <DialogDescription>
+              {formatMessage(messages.users.assignRolesDescription, {
+                email: rolesUser?.email ?? "",
+              })}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             {rolesListQuery.isLoading ? (

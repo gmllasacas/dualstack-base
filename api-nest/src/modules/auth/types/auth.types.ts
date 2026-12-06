@@ -16,9 +16,11 @@ export interface AuthenticatedUser {
   email: string;
   firstName: string;
   lastName: string;
+  avatarUrl?: string | null;
   status: string;
   tokenVersion: number;
   lastLoginAt: string | null;
+  createdAt?: string | null;
   roles: string[];
   permissions: string[];
 }

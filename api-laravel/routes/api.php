@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuditLogController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ClientController;
+use App\Http\Controllers\Api\V1\ConfigurationController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\ReportController;
@@ -14,6 +15,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('throttle:api-global')->group(function (): void {
     // Public routes
     Route::get('/health', [HealthController::class, 'show']);
+    Route::get('/configuration/public', [ConfigurationController::class, 'public']);
+    Route::get('/configuration/assets/{filename}', [ConfigurationController::class, 'asset']);
+    Route::get('/auth/avatars/{filename}', [AuthController::class, 'avatar']);
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
     Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware(['csrf.origin', 'throttle:auth-refresh']);
 
@@ -23,7 +27,12 @@ Route::middleware('throttle:api-global')->group(function (): void {
 
         Route::post('/auth/logout', [AuthController::class, 'logout'])->middleware('csrf.origin');
         Route::get('/auth/me', [AuthController::class, 'me']);
+        Route::patch('/auth/me', [AuthController::class, 'updateProfile']);
+        Route::patch('/auth/me/email', [AuthController::class, 'changeEmail']);
+        Route::get('/auth/me/activity', [AuthController::class, 'myActivity']);
         Route::patch('/auth/me/password', [AuthController::class, 'changePassword']);
+        Route::post('/auth/me/avatar', [AuthController::class, 'uploadAvatar']);
+        Route::delete('/auth/me/avatar', [AuthController::class, 'removeAvatar']);
 
         // Permissions & Roles (RBAC)
         Route::get('/permissions', [PermissionController::class, 'index'])->middleware('permission:roles:read');
@@ -60,5 +69,17 @@ Route::middleware('throttle:api-global')->group(function (): void {
         Route::get('/reports/exports/{id}', [ReportController::class, 'showExport'])->middleware('permission:reports:read');
         Route::get('/reports/exports/{id}/download', [ReportController::class, 'downloadExport'])
             ->middleware('permission:reports:export');
+
+        // Configuration
+        Route::get('/configuration', [ConfigurationController::class, 'index'])
+            ->middleware('permission:configuration:read');
+        Route::put('/configuration', [ConfigurationController::class, 'update'])
+            ->middleware('permission:configuration:update');
+        Route::post('/configuration/logo', [ConfigurationController::class, 'uploadLogo'])
+            ->middleware('permission:configuration:update');
+        Route::post('/configuration/icon', [ConfigurationController::class, 'uploadIcon'])
+            ->middleware('permission:configuration:update');
+        Route::post('/configuration/login-image', [ConfigurationController::class, 'uploadLoginImage'])
+            ->middleware('permission:configuration:update');
     });
 });

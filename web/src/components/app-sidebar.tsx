@@ -11,6 +11,7 @@ import {
 import { NavMain, type NavItem } from "@/components/nav-main";
 import { NavUser } from "@/components/nav-user";
 import { useAuth } from "@/components/providers/auth-provider";
+import { usePublicConfiguration } from "@/hooks/use-public-configuration";
 import { messages } from "@/lib/i18n/messages";
 import {
   Sidebar,
@@ -45,6 +46,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { hasPermission } = useAuth();
+  const { config } = usePublicConfiguration();
 
   const visibleItems = React.useMemo(
     () =>
@@ -60,15 +62,24 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<Link href="/dashboard" />}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <GalleryVerticalEndIcon className="size-4" />
+              <div className="flex aspect-square size-8 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                {config.siteLogo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={config.siteLogo}
+                    alt={config.siteTitle}
+                    className="size-8 object-contain"
+                  />
+                ) : (
+                  <GalleryVerticalEndIcon className="size-4" />
+                )}
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">
-                  {messages.appName}
+                  {config.siteTitle || messages.appName}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
-                  {messages.adminConsole}
+                  {config.siteSubtitle || messages.adminConsole}
                 </span>
               </div>
             </SidebarMenuButton>

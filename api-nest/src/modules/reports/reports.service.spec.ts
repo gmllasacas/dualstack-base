@@ -14,6 +14,7 @@ import type { RequestMetadata } from '../../common/utils/request-context.util.js
 import type { AppEnv } from '../../config/env.validation.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/types/auth.types.js';
+import type { ConfigurationService } from '../configuration/configuration.service.js';
 import type { StatusesService } from '../statuses/statuses.service.js';
 import {
   escapeHtml,
@@ -95,11 +96,17 @@ function makeActor(permissions: string[]): AuthenticatedUser {
 
 function makeDeps(exportPath: string, maxDays = 90) {
   const configGet = vi.fn((key: keyof AppEnv) => {
-    if (key === 'REPORT_MAX_DAYS') return maxDays;
-    if (key === 'REPORT_MAX_ROWS') return 50000;
     if (key === 'STORAGE_EXPORT_PATH') return exportPath;
     return undefined;
   });
+  const configurationService = {
+    getNumber: vi.fn(async (key: string, defaultValue: number) => {
+      if (key === 'reports.max_days') return maxDays;
+      if (key === 'reports.max_rows') return 50000;
+      return defaultValue;
+    }),
+    getValue: vi.fn(async (_key: string, defaultValue: string | null = null) => defaultValue),
+  } as unknown as ConfigurationService;
   const resolveStatusId = vi
     .fn()
     .mockResolvedValue({ id: 'status-pending', code: 'pending' });
@@ -109,6 +116,7 @@ function makeDeps(exportPath: string, maxDays = 90) {
 
   return {
     configService: { get: configGet } as unknown as ConfigService<AppEnv, true>,
+    configurationService,
     statusesService: { resolveStatusId } as unknown as StatusesService,
     auditService: { record: auditRecord } as unknown as AuditService,
     i18n: { translate } as unknown as I18nService,
@@ -138,7 +146,7 @@ describe('Report writers & ReportsService', () => {
     expect(sanitizePdfText('Hello\nWorld\u0007!')).toBe('Hello World !');
   });
 
-  it('resolveValidatedRange rejects inverted ranges and ranges exceeding REPORT_MAX_DAYS', () => {
+  it('resolveValidatedRange rejects inverted ranges and ranges exceeding reports.max_days', async () => {
     const deps = makeDeps(os.tmpdir(), 30);
     const service = new ReportsService(
       createDataSourceMock([]),
@@ -147,23 +155,24 @@ describe('Report writers & ReportsService', () => {
       deps.auditService,
       deps.i18n,
       deps.exportsQueue,
+      deps.configurationService,
     );
 
-    expect(() =>
+    await expect(
       service.resolveValidatedRange(
         '2026-11-29T00:00:00.000Z',
         '2026-11-20T00:00:00.000Z',
         false,
       ),
-    ).toThrow(UnprocessableEntityException);
+    ).rejects.toThrow(UnprocessableEntityException);
 
-    expect(() =>
+    await expect(
       service.resolveValidatedRange(
         '2026-10-01T00:00:00.000Z',
         '2026-11-29T00:00:00.000Z',
         false,
       ),
-    ).toThrow(UnprocessableEntityException);
+    ).rejects.toThrow(UnprocessableEntityException);
   });
 
   it('createExport enforces cross-module permissions and enqueues BullMQ job', async () => {

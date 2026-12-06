@@ -69,8 +69,10 @@ export interface AuthUser {
   email: string;
   firstName: string;
   lastName: string;
+  avatarUrl?: string | null;
   status: string;
   lastLoginAt?: string | null;
+  createdAt?: string | null;
   roles: string[];
   permissions: string[];
 }
@@ -190,4 +192,41 @@ export interface ReportExportItem {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type ConfigurationValueType =
+  | "string"
+  | "url"
+  | "boolean"
+  | "number"
+  | "json";
+
+export interface ConfigurationItem {
+  id: string;
+  key: string;
+  value: string | null;
+  valueType: ConfigurationValueType;
+  group: string;
+  description: string | null;
+  isPublic: boolean;
+  updatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicConfiguration {
+  siteTitle: string;
+  siteSubtitle: string | null;
+  siteIcon: string | null;
+  siteLogo: string | null;
+  siteLoginImage?: string | null;
+  generalTimezone?: string | null;
+  generalDateFormat?: string | null;
+  generalDefaultPageSize?: string | null;
+  systemMaintenanceMode?: string | null;
+  systemMaintenanceMessage?: string | null;
+  securityPasswordMinLength?: string | null;
+  legalTermsOfService?: string | null;
+  legalPrivacyPolicy?: string | null;
+  [key: string]: string | null | undefined;
 }

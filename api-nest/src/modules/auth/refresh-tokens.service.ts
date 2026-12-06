@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 import {
   ForbiddenException,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -12,6 +13,7 @@ import type { RequestMetadata } from '../../common/utils/request-context.util.js
 import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import type { AppEnv } from '../../config/env.validation.js';
 import { AuditService } from '../audit/audit.service.js';
+import { ConfigurationService } from '../configuration/configuration.service.js';
 
 interface RefreshTokenRow {
   id: string;
@@ -19,6 +21,7 @@ interface RefreshTokenRow {
   familyId: string;
   expiresAt: Date | string;
   revokedAt: Date | string | null;
+  rememberMe?: boolean | number;
 }
 
 export interface IssuedRefreshToken {
@@ -26,6 +29,7 @@ export interface IssuedRefreshToken {
   familyId: string;
   rawToken: string;
   expiresAt: Date;
+  rememberMe: boolean;
 }
 
 export interface RotatedRefreshResult {
@@ -47,6 +51,8 @@ export class RefreshTokensService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly configService: ConfigService<AppEnv, true>,
     private readonly auditService: AuditService,
+    @Optional()
+    private readonly configurationService?: ConfigurationService,
   ) {}
 
   async issueToken(
@@ -54,11 +60,15 @@ export class RefreshTokensService {
     meta: RequestMetadata,
     familyId: string = generateUuidV7(),
     manager?: EntityManager,
+    rememberMe = false,
   ): Promise<IssuedRefreshToken> {
     const executor = manager ?? this.dataSource.manager;
-    const ttlSeconds = this.configService.get('JWT_REFRESH_TTL', {
-      infer: true,
-    });
+    const ttlSeconds = this.configurationService
+      ? await this.configurationService.getNumber(
+          'security.refresh_token_ttl',
+          604800,
+        )
+      : 604800;
     const now = new Date();
     const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
     const id = generateUuidV7();
@@ -79,11 +89,12 @@ export class RefreshTokensService {
         replaced_by_id: null,
         ip_address: meta.ipAddress,
         user_agent: meta.userAgent,
+        remember_me: rememberMe,
         created_at: now,
       })
       .execute();
 
-    return { id, familyId, rawToken, expiresAt };
+    return { id, familyId, rawToken, expiresAt, rememberMe };
   }
 
   async rotateToken(
@@ -101,6 +112,7 @@ export class RefreshTokensService {
         'rt.family_id AS "familyId"',
         'rt.expires_at AS "expiresAt"',
         'rt.revoked_at AS "revokedAt"',
+        'rt.remember_me AS "rememberMe"',
       ])
       .from('refresh_tokens', 'rt')
       .where('rt.token_hash = :tokenHash', { tokenHash })
@@ -164,6 +176,7 @@ export class RefreshTokensService {
         meta,
         existing.familyId,
         manager,
+        Boolean(existing.rememberMe),
       );
 
       const updateResult = await manager

@@ -1,6 +1,8 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -8,6 +10,11 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
 import { ERROR_CODES } from '../../common/constants/error-codes.js';
+import {
+  resolveUploadedImage,
+  saveUploadedImage,
+  type UploadedImageFile,
+} from '../../common/utils/image-upload.util.js';
 import {
   DUMMY_BCRYPT_HASH,
   hashPassword,
@@ -17,6 +24,7 @@ import type { RequestMetadata } from '../../common/utils/request-context.util.js
 import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import type { AppEnv } from '../../config/env.validation.js';
 import { AuditService } from '../audit/audit.service.js';
+import { ConfigurationService } from '../configuration/configuration.service.js';
 import { AuthUserRepository } from './auth-user.repository.js';
 import { RefreshTokensService } from './refresh-tokens.service.js';
 import type {
@@ -34,13 +42,17 @@ export interface LoginResult {
       email: string;
       firstName: string;
       lastName: string;
+      avatarUrl: string | null;
       status: string;
+      lastLoginAt: string | null;
+      createdAt: string | null;
       roles: string[];
       permissions: string[];
     };
   };
   refreshToken: string;
   refreshExpiresAt: Date;
+  rememberMe: boolean;
 }
 
 export interface RefreshResult {
@@ -51,6 +63,7 @@ export interface RefreshResult {
   };
   refreshToken: string;
   refreshExpiresAt: Date;
+  rememberMe: boolean;
 }
 
 @Injectable()
@@ -62,12 +75,15 @@ export class AuthService {
     private readonly authUserRepository: AuthUserRepository,
     private readonly refreshTokensService: RefreshTokensService,
     private readonly auditService: AuditService,
+    @Optional()
+    private readonly configurationService?: ConfigurationService,
   ) {}
 
   async login(
     email: string,
     password: string,
     meta: RequestMetadata,
+    rememberMe = false,
   ): Promise<LoginResult> {
     const normalizedEmail = email.trim().toLowerCase();
     const user = await this.authUserRepository.findByEmailForLogin(normalizedEmail);
@@ -132,6 +148,7 @@ export class AuthService {
         meta,
         generateUuidV7(),
         manager,
+        rememberMe,
       );
       await this.auditService.record(
         {
@@ -148,8 +165,8 @@ export class AuthService {
       return token;
     });
 
-    const accessToken = await this.signAccessToken(user);
-    const expiresIn = this.configService.get('JWT_ACCESS_TTL', { infer: true });
+    const expiresIn = await this.getAccessTokenTtl();
+    const accessToken = await this.signAccessToken(user, expiresIn);
 
     return {
       response: {
@@ -161,13 +178,17 @@ export class AuthService {
           email: user.email,
           firstName: user.firstName,
           lastName: user.lastName,
+          avatarUrl: user.avatarUrl ?? null,
           status: user.status,
+          lastLoginAt: user.lastLoginAt ?? null,
+          createdAt: user.createdAt ?? null,
           roles: user.roles,
           permissions: user.permissions,
         },
       },
       refreshToken: issuedRefresh.rawToken,
       refreshExpiresAt: issuedRefresh.expiresAt,
+      rememberMe: issuedRefresh.rememberMe,
     };
   }
 
@@ -197,8 +218,8 @@ export class AuthService {
       });
     }
 
-    const accessToken = await this.signAccessToken(user);
-    const expiresIn = this.configService.get('JWT_ACCESS_TTL', { infer: true });
+    const expiresIn = await this.getAccessTokenTtl();
+    const accessToken = await this.signAccessToken(user, expiresIn);
 
     return {
       response: {
@@ -208,6 +229,7 @@ export class AuthService {
       },
       refreshToken: rotated.issuedToken.rawToken,
       refreshExpiresAt: rotated.issuedToken.expiresAt,
+      rememberMe: rotated.issuedToken.rememberMe,
     };
   }
 
@@ -248,11 +270,241 @@ export class AuthService {
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
+      avatarUrl: user.avatarUrl ?? null,
       status: user.status,
-      lastLoginAt: user.lastLoginAt,
+      lastLoginAt: user.lastLoginAt ?? null,
+      createdAt: user.createdAt ?? null,
       roles: user.roles,
       permissions: user.permissions,
     };
+  }
+
+  async updateProfile(
+    user: AuthenticatedUser,
+    input: { firstName: string; lastName: string },
+    meta: RequestMetadata,
+  ) {
+    const firstName = input.firstName.trim();
+    const lastName = input.lastName.trim();
+    const now = new Date();
+
+    if (firstName !== user.firstName || lastName !== user.lastName) {
+      await this.dataSource.transaction(async (manager) => {
+        await manager
+          .createQueryBuilder()
+          .update('users')
+          .set({
+            first_name: firstName,
+            last_name: lastName,
+            updated_at: now,
+          })
+          .where('id = :id AND deleted_at IS NULL', { id: user.id })
+          .execute();
+
+        await this.auditService.record(
+          {
+            actorId: user.id,
+            action: 'AUTH_PROFILE_UPDATED',
+            resourceType: 'user',
+            resourceId: user.id,
+            changes: {
+              before: {
+                firstName: user.firstName,
+                lastName: user.lastName,
+              },
+              after: {
+                firstName,
+                lastName,
+              },
+            },
+            ipAddress: meta.ipAddress,
+            userAgent: meta.userAgent,
+            requestId: meta.requestId,
+          },
+          manager,
+        );
+      });
+    }
+
+    return this.getMe({
+      ...user,
+      firstName,
+      lastName,
+    });
+  }
+
+  async changeEmail(
+    user: AuthenticatedUser,
+    input: { email: string; currentPassword: string },
+    meta: RequestMetadata,
+  ) {
+    const currentHash = await this.authUserRepository.findPasswordHashById(
+      user.id,
+    );
+    if (!currentHash) {
+      throw new UnauthorizedException({
+        code: ERROR_CODES.UNAUTHORIZED,
+        message: 'i18n:errors.unauthorized',
+      });
+    }
+
+    const matches = await verifyPassword(input.currentPassword, currentHash);
+    if (!matches) {
+      throw new UnauthorizedException({
+        code: ERROR_CODES.UNAUTHORIZED,
+        message: 'i18n:errors.invalidCurrentPassword',
+      });
+    }
+
+    const normalizedEmail = input.email.trim().toLowerCase();
+    if (normalizedEmail !== user.email) {
+      const existing = await this.dataSource
+        .createQueryBuilder()
+        .select('u.id', 'id')
+        .from('users', 'u')
+        .where('u.email = :email AND u.id != :id', {
+          email: normalizedEmail,
+          id: user.id,
+        })
+        .getRawOne<{ id: string }>();
+
+      if (existing) {
+        throw new ConflictException({
+          code: ERROR_CODES.CONFLICT,
+          message: 'i18n:errors.emailAlreadyExists',
+        });
+      }
+
+      const now = new Date();
+      await this.dataSource.transaction(async (manager) => {
+        await manager
+          .createQueryBuilder()
+          .update('users')
+          .set({
+            email: normalizedEmail,
+            updated_at: now,
+          })
+          .where('id = :id AND deleted_at IS NULL', { id: user.id })
+          .execute();
+
+        await this.auditService.record(
+          {
+            actorId: user.id,
+            action: 'AUTH_EMAIL_CHANGED',
+            resourceType: 'user',
+            resourceId: user.id,
+            changes: {
+              before: { email: user.email },
+              after: { email: normalizedEmail },
+            },
+            ipAddress: meta.ipAddress,
+            userAgent: meta.userAgent,
+            requestId: meta.requestId,
+          },
+          manager,
+        );
+      });
+    }
+
+    return this.getMe({
+      ...user,
+      email: normalizedEmail,
+    });
+  }
+
+  getMyActivity(
+    user: AuthenticatedUser,
+    query: { page?: number; limit?: number; sortOrder?: 'asc' | 'desc' },
+  ) {
+    return this.auditService.findAll({
+      actorId: user.id,
+      page: query.page ?? 1,
+      limit: query.limit ?? 10,
+      sortOrder: query.sortOrder ?? 'desc',
+    });
+  }
+
+  async uploadAvatar(
+    user: AuthenticatedUser,
+    file: UploadedImageFile | undefined,
+    meta: RequestMetadata,
+  ): Promise<{ avatarUrl: string }> {
+    const filename = await saveUploadedImage(file, 'avatars', 'avatar', {
+      width: 256,
+      height: 256,
+      fit: 'cover',
+    });
+    const avatarUrl = `/auth/avatars/${filename}`;
+    const now = new Date();
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager
+        .createQueryBuilder()
+        .update('users')
+        .set({ avatar_url: avatarUrl, updated_at: now })
+        .where('id = :id AND deleted_at IS NULL', { id: user.id })
+        .execute();
+
+      await this.auditService.record(
+        {
+          actorId: user.id,
+          action: 'AUTH_AVATAR_UPDATED',
+          resourceType: 'user',
+          resourceId: user.id,
+          changes: {
+            before: { avatarUrl: user.avatarUrl ?? null },
+            after: { avatarUrl },
+          },
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+          requestId: meta.requestId,
+        },
+        manager,
+      );
+    });
+
+    return { avatarUrl };
+  }
+
+  async removeAvatar(
+    user: AuthenticatedUser,
+    meta: RequestMetadata,
+  ): Promise<{ success: true }> {
+    const now = new Date();
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager
+        .createQueryBuilder()
+        .update('users')
+        .set({ avatar_url: null, updated_at: now })
+        .where('id = :id AND deleted_at IS NULL', { id: user.id })
+        .execute();
+
+      await this.auditService.record(
+        {
+          actorId: user.id,
+          action: 'AUTH_AVATAR_UPDATED',
+          resourceType: 'user',
+          resourceId: user.id,
+          changes: {
+            before: { avatarUrl: user.avatarUrl ?? null },
+            after: { avatarUrl: null },
+          },
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+          requestId: meta.requestId,
+        },
+        manager,
+      );
+    });
+
+    return { success: true };
+  }
+
+  resolveAvatarAsset(
+    filename: string,
+  ): Promise<{ filePath: string; contentType: string }> {
+    return resolveUploadedImage(filename, 'avatars');
   }
 
   async changePassword(
@@ -307,7 +559,17 @@ export class AuthService {
     return { success: true };
   }
 
-  private async signAccessToken(user: AuthenticatedUser): Promise<string> {
+  private async getAccessTokenTtl(): Promise<number> {
+    if (!this.configurationService) {
+      return 900;
+    }
+    return this.configurationService.getNumber('security.access_token_ttl', 900);
+  }
+
+  private async signAccessToken(
+    user: AuthenticatedUser,
+    expiresIn: number,
+  ): Promise<string> {
     const payload: JwtAccessPayload = {
       sub: user.id,
       email: user.email,
@@ -315,6 +577,6 @@ export class AuthService {
       tv: user.tokenVersion,
     };
 
-    return this.jwtService.signAsync(payload);
+    return this.jwtService.signAsync(payload, { expiresIn });
   }
 }

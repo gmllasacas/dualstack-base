@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   Avatar,
   AvatarFallback,
+  AvatarImage,
 } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -22,13 +23,15 @@ import {
 } from "@/components/ui/sidebar";
 import {
   ChevronsUpDownIcon,
-  KeyRoundIcon,
   LogOutIcon,
   ScrollTextIcon,
+  SettingsIcon,
   ShieldCheckIcon,
+  UserIcon,
   UsersIcon,
 } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
+import { resolveApiAssetUrl } from "@/lib/api/client";
 import { messages } from "@/lib/i18n/messages";
 
 export function NavUser() {
@@ -40,11 +43,13 @@ export function NavUser() {
   const canUsers = hasPermission("users:read");
   const canRoles = hasPermission("roles:read");
   const canAudit = hasPermission("audit:read");
-  const hasAdminItems = canUsers || canRoles || canAudit;
+  const canConfig = hasPermission("configuration:read");
+  const hasAdminItems = canUsers || canRoles || canAudit || canConfig;
 
   const fullName = `${user.firstName} ${user.lastName}`.trim() || user.email;
   const initials = `${user.firstName?.[0] ?? ""}${user.lastName?.[0] ?? ""}`
     .toUpperCase() || user.email[0]?.toUpperCase() || "U";
+  const avatarSrc = resolveApiAssetUrl(user.avatarUrl) ?? undefined;
 
   return (
     <SidebarMenu>
@@ -56,6 +61,7 @@ export function NavUser() {
             }
           >
             <Avatar className="size-8 rounded-lg">
+              {avatarSrc ? <AvatarImage src={avatarSrc} alt={fullName} /> : null}
               <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
@@ -76,6 +82,9 @@ export function NavUser() {
               <DropdownMenuLabel className="p-0 font-normal">
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                   <Avatar className="size-8 rounded-lg">
+                    {avatarSrc ? (
+                      <AvatarImage src={avatarSrc} alt={fullName} />
+                    ) : null}
                     <AvatarFallback className="rounded-lg">
                       {initials}
                     </AvatarFallback>
@@ -91,9 +100,9 @@ export function NavUser() {
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem render={<Link href="/profile/security" />}>
-                <KeyRoundIcon />
-                {messages.nav.security}
+              <DropdownMenuItem render={<Link href="/profile" />}>
+                <UserIcon />
+                {messages.nav.profile}
               </DropdownMenuItem>
             </DropdownMenuGroup>
             {hasAdminItems ? (
@@ -116,6 +125,12 @@ export function NavUser() {
                     <DropdownMenuItem render={<Link href="/audit-logs" />}>
                       <ScrollTextIcon />
                       {messages.nav.auditLogs}
+                    </DropdownMenuItem>
+                  ) : null}
+                  {canConfig ? (
+                    <DropdownMenuItem render={<Link href="/configuration" />}>
+                      <SettingsIcon />
+                      {messages.nav.configuration}
                     </DropdownMenuItem>
                   ) : null}
                 </DropdownMenuGroup>

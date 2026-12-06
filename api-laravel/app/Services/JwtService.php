@@ -14,11 +14,15 @@ class JwtService
 {
     private const PINNED_ALGORITHM = 'HS256';
 
+    public function __construct(
+        private readonly ?ConfigurationService $configurationService = null,
+    ) {}
+
     public function issueAccessToken(AuthenticatedUser $user, ?int $ttlOverride = null): string
     {
         $secret = $this->resolveSecret();
         $now = time();
-        $ttl = $ttlOverride ?? (int) config('contract.jwt.access_ttl', 900);
+        $ttl = $ttlOverride ?? ($this->configurationService?->getInt('security.access_token_ttl', 900) ?? 900);
 
         $payload = [
             'sub' => $user->id,

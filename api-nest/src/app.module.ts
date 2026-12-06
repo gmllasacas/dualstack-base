@@ -14,6 +14,7 @@ import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
+import { ConfigurationModule } from './modules/configuration/configuration.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { RolesModule } from './modules/roles/roles.module.js';
@@ -112,6 +113,7 @@ import { UsersModule } from './modules/users/users.module.js';
     AuditModule,
     AuthModule,
     ClientsModule,
+    ConfigurationModule,
     HealthModule,
     ReportsModule,
     RolesModule,

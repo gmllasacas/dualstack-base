@@ -21,6 +21,7 @@ class RefreshToken extends Model
         'replaced_by_id',
         'ip_address',
         'user_agent',
+        'remember_me',
     ];
 
     /**
@@ -31,6 +32,7 @@ class RefreshToken extends Model
         return [
             'expires_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'remember_me' => 'boolean',
             'created_at' => 'datetime',
         ];
     }

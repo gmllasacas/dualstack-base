@@ -2,9 +2,11 @@
 
 import React, { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { AlertTriangleIcon } from "lucide-react";
 import { AppSidebar } from "@/components/app-sidebar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { usePublicConfiguration } from "@/hooks/use-public-configuration";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -27,7 +29,8 @@ const ROUTE_TITLES: Record<string, string> = {
   "/clients": messages.nav.clients,
   "/audit-logs": messages.nav.auditLogs,
   "/reports": messages.nav.reports,
-  "/profile/security": messages.nav.security,
+  "/configuration": messages.nav.configuration,
+  "/profile": messages.nav.profile,
 };
 
 export default function AppShellLayout({
@@ -38,6 +41,7 @@ export default function AppShellLayout({
   const router = useRouter();
   const pathname = usePathname();
   const { isLoading, isAuthenticated } = useAuth();
+  const { config } = usePublicConfiguration();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -77,7 +81,7 @@ export default function AppShellLayout({
     );
   }
 
-  const pageTitle = ROUTE_TITLES[pathname] ?? messages.appName;
+  const pageTitle = ROUTE_TITLES[pathname] ?? (config.siteTitle || messages.appName);
 
   return (
     <SidebarProvider>
@@ -100,6 +104,16 @@ export default function AppShellLayout({
           </div>
           <ThemeToggle />
         </header>
+        {config.systemMaintenanceMode === "true" &&
+        config.systemMaintenanceMessage ? (
+          <div
+            role="status"
+            className="flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-800 dark:text-amber-200"
+          >
+            <AlertTriangleIcon className="size-4 shrink-0" />
+            <span>{config.systemMaintenanceMessage}</span>
+          </div>
+        ) : null}
         <main className="flex flex-1 flex-col gap-4 p-4 md:p-6">{children}</main>
       </SidebarInset>
     </SidebarProvider>

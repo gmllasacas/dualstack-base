@@ -8,6 +8,9 @@ import { CreateUserRolesTable1764000000007 } from './1764000000007-CreateUserRol
 import { CreateClientsTable1764000000008 } from './1764000000008-CreateClientsTable.js';
 import { CreateAuditLogsTable1764000000009 } from './1764000000009-CreateAuditLogsTable.js';
 import { CreateReportExportsTable1764000000010 } from './1764000000010-CreateReportExportsTable.js';
+import { CreateConfigurationsTable1764000000011 } from './1764000000011-CreateConfigurationsTable.js';
+import { AddAvatarUrlToUsersTable1764000000012 } from './1764000000012-AddAvatarUrlToUsersTable.js';
+import { AddRememberMeToRefreshTokensTable1764000000013 } from './1764000000013-AddRememberMeToRefreshTokensTable.js';
 
 export const MIGRATIONS = [
   CreateStatusesTable1764000000001,
@@ -20,4 +23,7 @@ export const MIGRATIONS = [
   CreateClientsTable1764000000008,
   CreateAuditLogsTable1764000000009,
   CreateReportExportsTable1764000000010,
+  CreateConfigurationsTable1764000000011,
+  AddAvatarUrlToUsersTable1764000000012,
+  AddRememberMeToRefreshTokensTable1764000000013,
 ];

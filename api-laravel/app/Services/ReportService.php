@@ -26,6 +26,7 @@ class ReportService
     public function __construct(
         private readonly StatusesService $statusesService,
         private readonly AuditService $auditService,
+        private readonly ?ConfigurationService $configurationService = null,
     ) {}
 
     /**
@@ -363,7 +364,7 @@ class ReportService
      */
     public function streamRowsForExport(string $type, ?array $filters): \Generator
     {
-        $maxRows = max(1, (int) config('contract.report_max_rows', 50000));
+        $maxRows = max(1, $this->configurationService?->getInt('reports.max_rows', 50000) ?? 50000);
         $fetched = 0;
         $cursorId = null;
 
@@ -403,7 +404,8 @@ class ReportService
      */
     public function resolveValidatedRange(?string $from, ?string $to, bool $defaultToTrailingWindow): array
     {
-        $maxDays = max(1, (int) config('contract.report_max_days', 90));
+        $maxDays = max(1, $this->configurationService?->getInt('reports.max_days', 90) ?? 90);
+        $timezone = $this->configurationService?->getValue('general.timezone', 'UTC') ?? 'UTC';
         $fallbackDays = min(self::DEFAULT_SUMMARY_DAYS, $maxDays);
 
         if ($from === null && $to === null && $defaultToTrailingWindow) {
@@ -411,10 +413,10 @@ class ReportService
             $fromDate = $toDate->subDays($fallbackDays);
         } else {
             $toDate = $to !== null && trim($to) !== ''
-                ? DateHelper::parseBoundary($to, 'end')
+                ? DateHelper::parseBoundary($to, 'end', $timezone)
                 : CarbonImmutable::now('UTC');
             $fromDate = $from !== null && trim($from) !== ''
-                ? DateHelper::parseBoundary($from, 'start')
+                ? DateHelper::parseBoundary($from, 'start', $timezone)
                 : $toDate->subDays($fallbackDays);
         }
 

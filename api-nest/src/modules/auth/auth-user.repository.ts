@@ -9,9 +9,11 @@ interface RawUserAuthRow {
   passwordHash: string;
   firstName: string;
   lastName: string;
+  avatarUrl: string | null;
   status: string;
   tokenVersion: number | string;
   lastLoginAt: Date | string | null;
+  createdAt: Date | string | null;
 }
 
 export interface UserWithAuthSecrets extends AuthenticatedUser {
@@ -38,9 +40,11 @@ export class AuthUserRepository {
         'u.email AS "email"',
         'u.first_name AS "firstName"',
         'u.last_name AS "lastName"',
+        'u.avatar_url AS "avatarUrl"',
         's.code AS "status"',
         'u.token_version AS "tokenVersion"',
         'u.last_login_at AS "lastLoginAt"',
+        'u.created_at AS "createdAt"',
       ])
       .from('users', 'u')
       .innerJoin('statuses', 's', 's.id = u.status_id')
@@ -57,9 +61,11 @@ export class AuthUserRepository {
       email: row.email,
       firstName: row.firstName,
       lastName: row.lastName,
+      avatarUrl: row.avatarUrl ?? null,
       status: row.status,
       tokenVersion: Number(row.tokenVersion),
       lastLoginAt: toIsoOrNull(row.lastLoginAt),
+      createdAt: toIsoOrNull(row.createdAt),
       roles,
       permissions,
     };
@@ -75,9 +81,11 @@ export class AuthUserRepository {
         'u.password_hash AS "passwordHash"',
         'u.first_name AS "firstName"',
         'u.last_name AS "lastName"',
+        'u.avatar_url AS "avatarUrl"',
         's.code AS "status"',
         'u.token_version AS "tokenVersion"',
         'u.last_login_at AS "lastLoginAt"',
+        'u.created_at AS "createdAt"',
       ])
       .from('users', 'u')
       .innerJoin('statuses', 's', 's.id = u.status_id')
@@ -97,9 +105,11 @@ export class AuthUserRepository {
       passwordHash: row.passwordHash,
       firstName: row.firstName,
       lastName: row.lastName,
+      avatarUrl: row.avatarUrl ?? null,
       status: row.status,
       tokenVersion: Number(row.tokenVersion),
       lastLoginAt: toIsoOrNull(row.lastLoginAt),
+      createdAt: toIsoOrNull(row.createdAt),
       roles,
       permissions,
     };

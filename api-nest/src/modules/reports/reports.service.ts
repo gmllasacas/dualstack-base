@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   StreamableFile,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -15,7 +16,11 @@ import type { Queue } from 'bullmq';
 import type { DataSource, EntityManager } from 'typeorm';
 import { ERROR_CODES } from '../../common/constants/error-codes.js';
 import { I18nService } from '../../common/i18n/i18n.service.js';
-import { toIsoOrNull, toIsoString } from '../../common/utils/date.util.js';
+import {
+  parseBoundaryDate,
+  toIsoOrNull,
+  toIsoString,
+} from '../../common/utils/date.util.js';
 import {
   buildPaginationMeta,
   type PaginationMeta,
@@ -25,6 +30,7 @@ import { generateUuidV7 } from '../../common/utils/uuid.util.js';
 import type { AppEnv } from '../../config/env.validation.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/types/auth.types.js';
+import { ConfigurationService } from '../configuration/configuration.service.js';
 import { StatusesService } from '../statuses/statuses.service.js';
 import type {
   CreateReportExportDto,
@@ -97,15 +103,6 @@ export interface ExportDownloadPayload {
   fileName: string;
 }
 
-function parseBoundaryDate(value: string, boundary: 'start' | 'end'): Date {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return new Date(
-      boundary === 'start' ? `${value}T00:00:00.000Z` : `${value}T23:59:59.999Z`,
-    );
-  }
-  return new Date(value);
-}
-
 function parseJsonObject(value: unknown): Record<string, unknown> | null {
   if (value === null || value === undefined) {
     return null;
@@ -162,10 +159,12 @@ export class ReportsService {
     private readonly i18n: I18nService,
     @InjectQueue(REPORT_EXPORTS_QUEUE)
     private readonly exportsQueue: Queue<ReportExportJobPayload>,
+    @Optional()
+    private readonly configurationService?: ConfigurationService,
   ) {}
 
   async getSummary(query: GetReportsSummaryQueryDto): Promise<ReportsSummary> {
-    const { fromDate, toDate } = this.resolveValidatedRange(
+    const { fromDate, toDate } = await this.resolveValidatedRange(
       query.from,
       query.to,
       true,
@@ -307,7 +306,7 @@ export class ReportsService {
 
     const filters = dto.filters ?? {};
     if (filters.from || filters.to) {
-      this.resolveValidatedRange(filters.from, filters.to, false);
+      await this.resolveValidatedRange(filters.from, filters.to, false);
     }
 
     const pendingStatus = await this.statusesService.resolveStatusId(
@@ -544,7 +543,9 @@ export class ReportsService {
     type: ReportExportType,
     filters: ReportExportFiltersDto | null,
   ): AsyncGenerator<unknown[][]> {
-    const maxRows = this.configService.get('REPORT_MAX_ROWS', { infer: true });
+    const maxRows = this.configurationService
+      ? await this.configurationService.getNumber('reports.max_rows', 50000)
+      : 50000;
     let fetched = 0;
     let cursorId: string | null = null;
 
@@ -569,12 +570,18 @@ export class ReportsService {
     }
   }
 
-  resolveValidatedRange(
+  async resolveValidatedRange(
     from: string | undefined,
     to: string | undefined,
     defaultToTrailingWindow: boolean,
-  ): { fromDate: Date; toDate: Date } {
-    const maxDays = this.configService.get('REPORT_MAX_DAYS', { infer: true });
+  ): Promise<{ fromDate: Date; toDate: Date }> {
+    const maxDays = this.configurationService
+      ? await this.configurationService.getNumber('reports.max_days', 90)
+      : 90;
+    const timeZone = this.configurationService
+      ? ((await this.configurationService.getValue('general.timezone', 'UTC')) ??
+        'UTC')
+      : 'UTC';
     const fallbackDays = Math.min(DEFAULT_SUMMARY_DAYS, maxDays);
 
     let fromDate: Date;
@@ -584,9 +591,9 @@ export class ReportsService {
       toDate = new Date();
       fromDate = new Date(toDate.getTime() - fallbackDays * MS_PER_DAY);
     } else {
-      toDate = to ? parseBoundaryDate(to, 'end') : new Date();
+      toDate = to ? parseBoundaryDate(to, 'end', timeZone) : new Date();
       fromDate = from
-        ? parseBoundaryDate(from, 'start')
+        ? parseBoundaryDate(from, 'start', timeZone)
         : new Date(toDate.getTime() - fallbackDays * MS_PER_DAY);
     }
 

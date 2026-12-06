@@ -17,12 +17,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useDateFormatter } from "@/hooks/use-date-formatter";
 import { useTableQuery } from "@/hooks/use-table-query";
 import { apiPaginatedRequest } from "@/lib/api/client";
 import type { AuditLogItem } from "@/lib/api/types";
 import { messages } from "@/lib/i18n/messages";
 
 function AuditLogsContent() {
+  const { formatDateTime } = useDateFormatter();
   const { state, updateQuery, getParam } = useTableQuery({
     sortOrder: "desc",
   });
@@ -94,7 +96,7 @@ function AuditLogsContent() {
       {
         accessorKey: "createdAt",
         header: messages.audit.timestamp,
-        cell: ({ row }) => new Date(row.original.createdAt).toLocaleString(),
+        cell: ({ row }) => formatDateTime(row.original.createdAt),
       },
       {
         id: "details",
@@ -112,7 +114,7 @@ function AuditLogsContent() {
         ),
       },
     ],
-    []
+    [formatDateTime]
   );
 
   return (
@@ -182,9 +184,7 @@ function AuditLogsContent() {
             <SheetTitle>{messages.audit.details}</SheetTitle>
             <SheetDescription>
               {selectedLog?.action} —{" "}
-              {selectedLog
-                ? new Date(selectedLog.createdAt).toLocaleString()
-                : ""}
+              {selectedLog ? formatDateTime(selectedLog.createdAt) : ""}
             </SheetDescription>
           </SheetHeader>
           {selectedLog ? (
