@@ -272,5 +272,5 @@ Following the agreed build order: **Phase 0 (Foundation) -> Phase 1 (`api-nest/`
     - Supply-chain checks: committed lockfiles (`package-lock.json`/`pnpm-lock.yaml`, `composer.lock`), pinned GitHub Action SHAs, `npm audit --audit-level=high`, and `composer audit`.
     - Lint, typecheck, and unit tests for `api-nest/`, `api-laravel/`, and `web/`.
     - Selectable/matrix verification jobs where each job boots **one** DB service (`postgres` or `mysql`) + Redis (for `nest`), runs migrations + seeders, executes Playwright E2E against the **single active backend** (`api-nest/` or `api-laravel/`).
-- [ ] **4.4 Template Documentation (`README.md`)**
+- [x] **4.4 Template Documentation (`README.md` + `TECHNICAL.md`)**
   - Document local setup for both backends, `.env` tables, database switching (`postgres` / `mysql`), VPS (NestJS or Laravel + Redis) vs shared hosting (Laravel + DB queue/sync) deployment guides, and checklist for cloning the base into a new project.
