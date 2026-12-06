@@ -129,6 +129,8 @@ jobs:
         working-directory: api-laravel
         env:
           APP_ENV: testing
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
         run: |
           [ -f .env.testing ] || cp .env.testing.example .env.testing
           php artisan test --testsuite=Unit
