@@ -1,5 +1,7 @@
 # Full-Stack Admin Base (Next.js + NestJS / Laravel)
 
+English | [Español](README.es.md)
+
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?style=flat&logo=nextdotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5%2F6-3178C6?style=flat&logo=typescript&logoColor=white)
