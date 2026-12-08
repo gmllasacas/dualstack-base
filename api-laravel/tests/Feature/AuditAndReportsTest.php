@@ -28,7 +28,7 @@ class AuditAndReportsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->tempExportDir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'arm-exports-'.uniqid('', true);
+        $this->tempExportDir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'app-exports-'.uniqid('', true);
         @mkdir($this->tempExportDir, 0775, true);
         config(['contract.storage_export_path' => $this->tempExportDir]);
     }

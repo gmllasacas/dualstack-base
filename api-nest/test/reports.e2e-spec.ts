@@ -18,7 +18,7 @@ describe('Reports & Exports Module (e2e)', () => {
   let rawEnv: Record<string, string>;
 
   beforeAll(async () => {
-    exportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-e2e-exports-'));
+    exportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-e2e-exports-'));
     rawEnv = buildTestRawEnv({
       STORAGE_EXPORT_PATH: exportDir,
       REPORT_MAX_DAYS: '30',

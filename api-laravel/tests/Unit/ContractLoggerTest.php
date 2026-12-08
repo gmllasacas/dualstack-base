@@ -10,13 +10,13 @@ class ContractLoggerTest extends TestCase
 {
     public function test_writes_structured_redacted_and_reduced_error_logs_when_not_silent(): void
     {
-        $tempDir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'arm-laravel-log-'.uniqid('', true);
+        $tempDir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'app-laravel-log-'.uniqid('', true);
         @mkdir($tempDir, 0775, true);
 
         try {
             $factory = new ContractLoggerFactory;
             $logger = $factory([
-                'name' => 'arm-test',
+                'name' => 'app-test',
                 'path' => $tempDir,
                 'level' => 'info',
                 'silent' => false,
@@ -67,7 +67,7 @@ class ContractLoggerTest extends TestCase
 
     public function test_request_logging_middleware_writes_http_requests_to_app_log(): void
     {
-        $tempDir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'arm-laravel-reqlog-'.uniqid('', true);
+        $tempDir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'app-laravel-reqlog-'.uniqid('', true);
         @mkdir($tempDir, 0775, true);
 
         try {

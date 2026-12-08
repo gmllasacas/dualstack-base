@@ -11,7 +11,7 @@ import type { ReportsService } from './reports.service.js';
 
 describe('ReportsProcessor', () => {
   it('streams chunks to file and transitions status from processing to completed', async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-proc-ok-'));
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-proc-ok-'));
     try {
       const markExportProcessing = vi.fn().mockResolvedValue(undefined);
       const markExportCompleted = vi.fn().mockResolvedValue(undefined);
@@ -64,7 +64,7 @@ describe('ReportsProcessor', () => {
   });
 
   it('marks export failed with error message when streaming throws', async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-proc-fail-'));
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-proc-fail-'));
     const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
     try {
       const markExportProcessing = vi.fn().mockResolvedValue(undefined);

@@ -252,7 +252,7 @@ describe('Report writers & ReportsService', () => {
   });
 
   it('prepareDownload enforces completion status, STORAGE_EXPORT_PATH containment, and streams completed files', async () => {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arm-reports-unit-'));
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'app-reports-unit-'));
     const outsideFile = path.join(os.tmpdir(), `outside-${Date.now()}.csv`);
     fs.writeFileSync(outsideFile, 'secret', 'utf8');
     const insideName = 'report-safe.csv';

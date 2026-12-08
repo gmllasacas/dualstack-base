@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'app_slug' => env('APP_SLUG', 'arm'),
+    'app_slug' => env('APP_SLUG', 'app'),
     'app_port' => (int) env('APP_PORT', 8000),
     'cors_origins' => array_values(array_filter(array_map(
         static fn (string $origin): string => trim($origin),

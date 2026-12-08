@@ -62,7 +62,7 @@ return [
         'contract' => [
             'driver' => 'custom',
             'via' => ContractLoggerFactory::class,
-            'name' => env('APP_SLUG', 'arm'),
+            'name' => env('APP_SLUG', 'app'),
             'path' => env('STORAGE_LOG_PATH', storage_path('logs')),
             'level' => env('LOG_LEVEL', 'info'),
             'silent' => filter_var(env('LOG_SILENT', env('APP_ENV') === 'testing'), FILTER_VALIDATE_BOOLEAN),

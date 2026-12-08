@@ -94,7 +94,7 @@ describe('buildPinoHttpOptions', () => {
           type: 'QueryFailedError',
           message: 'relation "statuses" does not exist',
           stack:
-            'QueryFailedError: relation "statuses" does not exist\n    at PostgresQueryRunner.query (D:\\laragon\\www\\arm\\api-nest\\node_modules\\typeorm\\foo.js:10:5)\n    at StatusesService.findAll (D:\\laragon\\www\\arm\\api-nest\\src\\modules\\statuses\\statuses.service.ts:50:18)',
+            'QueryFailedError: relation "statuses" does not exist\n    at PostgresQueryRunner.query (/app/api-nest/node_modules/typeorm/foo.js:10:5)\n    at StatusesService.findAll (/app/api-nest/src/modules/statuses/statuses.service.ts:50:18)',
         },
       }),
     );
@@ -105,7 +105,7 @@ describe('buildPinoHttpOptions', () => {
   });
 
   it('uses silent level without creating log files when APP_ENV=test', () => {
-    const logDir = path.join(os.tmpdir(), `arm-test-logs-${Date.now()}`);
+    const logDir = path.join(os.tmpdir(), `app-test-logs-${Date.now()}`);
 
     const env = validateEnv({
       APP_ENV: 'test',
