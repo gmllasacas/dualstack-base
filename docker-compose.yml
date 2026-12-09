@@ -1,10 +1,41 @@
-# Optional local infrastructure (PostgreSQL default, MySQL 8.x profile, Redis).
-# If using Laragon local services on Windows, you do not need to run this file.
-# Set COMPOSE_PROJECT_NAME / APP_SLUG / DB_DATABASE in .env to isolate projects.
+# Full-stack Docker Compose (PostgreSQL default, optional MySQL 8.4, Redis, NestJS/Laravel API, Next.js Web).
+# Only ONE backend runs on port 3001 at a time (CONTRACT.md): set COMPOSE_PROFILES=nest (default) or COMPOSE_PROFILES=laravel in .env.
 #
 # Usage:
-#   Default (PostgreSQL + Redis): docker compose up -d
-#   MySQL 8.x + Redis only:       docker compose --profile mysql up -d mysql redis
+#   Default full stack (PostgreSQL + Redis + active backend + Web):
+#     docker compose up -d --build
+#   Infra only (when running apps locally on the host):
+#     docker compose up -d postgres redis
+
+x-backend-common-env: &backend-common-env
+  APP_NAME: ${APP_NAME:-Project Base}
+  APP_SLUG: ${APP_SLUG:-app}
+  APP_ENV: ${APP_ENV:-local}
+  APP_LOCALE: ${APP_LOCALE:-es}
+  APP_URL: http://localhost:${API_PORT:-3001}
+  DB_CONNECTION: ${DOCKER_DB_CONNECTION:-postgres}
+  DB_HOST: ${DOCKER_DB_HOST:-postgres}
+  DB_PORT: ${DOCKER_DB_PORT:-5432}
+  DB_DATABASE: ${DB_DATABASE:-app}
+  DB_USERNAME: ${POSTGRES_USER:-postgres}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  JWT_ALGORITHM: HS256
+  JWT_SECRET: ${JWT_SECRET:-dev-local-jwt-secret-key-at-least-32-bytes-long-2026}
+  JWT_ISSUER: ${JWT_ISSUER:-app-api}
+  JWT_AUDIENCE: ${JWT_AUDIENCE:-app-web}
+  REFRESH_COOKIE_NAME: ${REFRESH_COOKIE_NAME:-refresh_token}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+  TRUST_PROXY: ${TRUST_PROXY:-127.0.0.1,::1}
+  SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
+  HEALTH_DETAILS: ${HEALTH_DETAILS:-true}
+  SEED_SUPER_ADMIN_EMAIL: ${SEED_SUPER_ADMIN_EMAIL:-superadmin@example.com}
+  SEED_SUPER_ADMIN_PASSWORD: ${SEED_SUPER_ADMIN_PASSWORD:-ChangeMe12345!}
+  SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@example.com}
+  SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-ChangeMe12345!}
 
 services:
   postgres:
@@ -57,7 +88,99 @@ services:
       timeout: 3s
       retries: 10
 
+  api-nest:
+    build:
+      context: ./api-nest
+    profiles: ["nest"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *backend-common-env
+      APP_PORT: 3001
+      REDIS_PASSWORD: ""
+      STORAGE_LOG_PATH: ./storage/logs
+      STORAGE_EXPORT_PATH: ./storage/exports
+    ports:
+      - "${API_PORT:-3001}:3001"
+    volumes:
+      - nest_storage:/app/storage
+
+  api-laravel:
+    build:
+      context: ./api-laravel
+    profiles: ["laravel"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *backend-common-env
+      APP_KEY: ${LARAVEL_APP_KEY:-base64:y1mLmChfP23uxd/SWeulUE63L6q0Q0NdM8NsvENMksQ=}
+      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_PORT: 80
+      LOG_CHANNEL: contract
+      LOG_STACK: contract
+      REDIS_CLIENT: predis
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      SESSION_DRIVER: array
+      STORAGE_LOG_PATH: /var/www/html/storage/logs
+      STORAGE_EXPORT_PATH: /var/www/html/storage/app/private/exports
+    ports:
+      - "${API_PORT:-3001}:80"
+    volumes:
+      - laravel_storage:/var/www/html/storage
+
+  laravel-worker:
+    build:
+      context: ./api-laravel
+    profiles: ["laravel"]
+    restart: unless-stopped
+    depends_on:
+      api-laravel:
+        condition: service_healthy
+    command: ["php", "artisan", "queue:work", "redis", "--sleep=1", "--tries=3"]
+    environment:
+      <<: *backend-common-env
+      APP_KEY: ${LARAVEL_APP_KEY:-base64:y1mLmChfP23uxd/SWeulUE63L6q0Q0NdM8NsvENMksQ=}
+      APP_DEBUG: ${APP_DEBUG:-true}
+      APP_PORT: 80
+      LOG_CHANNEL: contract
+      LOG_STACK: contract
+      REDIS_CLIENT: predis
+      QUEUE_CONNECTION: redis
+      CACHE_STORE: redis
+      SESSION_DRIVER: array
+      STORAGE_LOG_PATH: /var/www/html/storage/logs
+      STORAGE_EXPORT_PATH: /var/www/html/storage/app/private/exports
+    volumes:
+      - laravel_storage:/var/www/html/storage
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q 'queue:work'"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api/v1}
+        NEXT_PUBLIC_LOCALE: ${NEXT_PUBLIC_LOCALE:-es}
+        NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-Project Base}
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
 volumes:
   pgdata:
   mysqldata:
   redisdata:
+  nest_storage:
+  laravel_storage:
